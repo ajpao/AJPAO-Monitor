@@ -139,7 +139,8 @@ function syncChartColors(){
 function applyThemeIcon(){
   const light = LIGHT_THEMES.has(UI.theme);
   const btn = document.getElementById('themeBtn');
-  if(btn){ btn.innerHTML = `<i data-lucide="${light?'sun':'moon'}"></i>`; if(window.lucide) lucide.createIcons(); }
+  // ปุ่มอยู่ในหน้าตั้งค่า (ย้ายออกจากแถบหัว 11 ธ.ค.) — ไอคอน + บอกโหมดปัจจุบัน
+  if(btn){ btn.innerHTML = `<i data-lucide="${light?'sun':'moon'}"></i><span>${light?'โหมดสว่าง':'โหมดมืด'} · กดเพื่อสลับ</span>`; if(window.lucide) lucide.createIcons(); }
 }
 function rerenderCharts(){
   syncChartColors();

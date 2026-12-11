@@ -336,6 +336,12 @@ body::after{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
   .note-sort i.spin{animation-iteration-count:infinite !important}
   html{scroll-behavior:auto}
 }
+.set-mode-btn{display:inline-flex;align-items:center;gap:8px;padding:9px 14px;border-radius:var(--btn-radius);
+  border:1px solid var(--border);background:var(--panel2);color:var(--text);font:inherit;font-size:.68rem;cursor:pointer}
+.set-mode-btn svg{width:1.15em;height:1.15em;color:var(--accent)}
+.set-mode-btn:hover{border-color:var(--accent)}
+/* กรอบ focus ตอนใช้คีย์บอร์ด สีตามธีม (เดิมพึ่งค่าเริ่มต้นของเบราว์เซอร์ และ input หลายตัว outline:none) */
+:is(button,a,input,select,textarea,summary,[tabindex]):focus-visible{outline:2px solid var(--accent) !important;outline-offset:2px}
 /* stat cards */
 .stat-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
 @media(max-width:640px){.stat-grid{grid-template-columns:repeat(2,1fr)}}
@@ -452,8 +458,15 @@ h2.cc-title{margin:0;font-weight:inherit;line-height:inherit}   /* หัวก�
 .legend-row{display:flex;align-items:center;gap:12px;font-family:var(--font-mono);font-size:.62rem;color:var(--dim)}
 .leg-dot{width:10px;height:10px;border-radius:2px;display:inline-block;margin-right:4px;vertical-align:middle}
 /* จอแคบมาก (≤375px เช่น iPhone SE/mini) + มีปุ่มออกจากระบบ = 7 ปุ่ม: 36px แล้วปุ่ม Shutdown ตกบรรทัด */
-@media(max-width:640px){.topbar-inner{column-gap:6px}.topbar-sep{margin:0 3px}}   /* ปุ่ม 36px 7 ปุ่ม + ช่องว่างเดิม 9px ล้นที่ 390 */
-@media(max-width:375px){.topbar-inner{column-gap:4px}.topbar .icon-btn,.topbar .btn-reboot{width:32px;height:32px}.topbar .btn-shutdown{margin-left:4px}}
+/* แถบหัวมือถือ: ปุ่มที่เห็น 36px แต่พื้นที่กด 44px (::after ยื่นออก 4px) + ช่องว่าง 8px ให้พื้นที่กดไม่ซ้อนกัน
+   ปุ่มธีมย้ายเข้าหน้าตั้งค่าแล้ว (11 ธ.ค.) เหลือ ≤6 ปุ่ม จึงพอดีบรรทัดเดียว */
+@media(max-width:640px){.topbar-inner{column-gap:8px}.topbar-sep{margin:0 2px}
+  .topbar .icon-btn,.topbar .btn-reboot{position:relative}
+  .topbar .icon-btn::after,.topbar .btn-reboot::after{content:'';position:absolute;inset:-4px}}
+@media(max-width:375px){.topbar .icon-btn,.topbar .btn-reboot{width:34px;height:34px}.topbar-inner{column-gap:10px}
+  .topbar .icon-btn::after,.topbar .btn-reboot::after{inset:-5px}}
+@media(max-width:340px){.topbar .icon-btn,.topbar .btn-reboot{width:32px;height:32px}.topbar-inner{column-gap:6px}
+  .topbar .icon-btn::after,.topbar .btn-reboot::after{inset:-3px}}
 .chart-wrap{position:relative;width:100%}
 
 /* section nav */
@@ -1375,13 +1388,12 @@ h2.cc-title{margin:0;font-weight:inherit;line-height:inherit}   /* หัวก�
   </div>
   <div class="spacer"></div>
   <div class="clock" id="hTime">--:--:--</div>
-  <button class="icon-btn bell-btn" id="alertBtn" onclick="openAlerts()" title="การแจ้งเตือน"><i data-lucide="bell"></i><span class="bell-badge" id="bellBadge" style="display:none">0</span></button>
-  <button class="icon-btn" id="themeBtn" onclick="toggleTheme()" title="สลับธีม สว่าง/มืด"><i data-lucide="moon"></i></button>
-  <button class="icon-btn" id="settingsBtn" onclick="openSettings()" title="ตั้งค่าหน้าตา"><i data-lucide="settings"></i></button>
+  <button class="icon-btn bell-btn" id="alertBtn" onclick="openAlerts()" title="การแจ้งเตือน" aria-label="การแจ้งเตือน"><i data-lucide="bell"></i><span class="bell-badge" id="bellBadge" style="display:none">0</span></button>
+  <button class="icon-btn" id="settingsBtn" onclick="openSettings()" title="ตั้งค่าหน้าตา" aria-label="ตั้งค่าหน้าตา"><i data-lucide="settings"></i></button>
   <div class="topbar-sep" title="danger zone"></div>
-  <button class="btn-reboot" id="logoutBtn" onclick="doLogout()" style="display:none" title="ออกจากระบบ"><i data-lucide="log-out"></i></button>
-  <button class="btn-reboot" id="rebootBtn" onclick="confirmPower('reboot')" title="Reboot"><i data-lucide="rotate-cw"></i></button>
-  <button class="btn-reboot btn-shutdown" id="shutdownBtn" onclick="confirmPower('shutdown')" title="Shutdown"><i data-lucide="power"></i></button>
+  <button class="btn-reboot" id="logoutBtn" onclick="doLogout()" style="display:none" title="ออกจากระบบ" aria-label="ออกจากระบบ"><i data-lucide="log-out"></i></button>
+  <button class="btn-reboot" id="rebootBtn" onclick="confirmPower('reboot')" title="Reboot" aria-label="รีบูตเครื่อง"><i data-lucide="rotate-cw"></i></button>
+  <button class="btn-reboot btn-shutdown" id="shutdownBtn" onclick="confirmPower('shutdown')" title="Shutdown" aria-label="ปิดเครื่อง"><i data-lucide="power"></i></button>
  </div>
 </header>
 
@@ -1404,6 +1416,10 @@ h2.cc-title{margin:0;font-weight:inherit;line-height:inherit}   /* หัวก�
     <div class="set-head">
       <h2 class="cc-title"><i data-lucide="sliders-horizontal"></i>ตั้งค่าหน้าตา</h2>
       <button class="icon-btn" onclick="closeSettings()" aria-label="ปิด" title="ปิด"><i data-lucide="x"></i></button>
+    </div>
+    <div class="set-row">
+      <div class="set-lbl">โหมดสว่าง / มืด</div>
+      <button class="set-mode-btn" id="themeBtn" onclick="toggleTheme()" aria-label="สลับธีม สว่าง/มืด"><i data-lucide="moon"></i><span>โหมดมืด · กดเพื่อสลับ</span></button>
     </div>
     <div class="set-row">
       <div class="set-lbl">ธีม (Theme) — เลือกสีหน้าจอ</div>
@@ -2135,7 +2151,7 @@ h2.cc-title{margin:0;font-weight:inherit;line-height:inherit}   /* หัวก�
 </div>
 </div>
 
-<script src="app.js?v=20261211b"></script>
+<script src="app.js?v=20261211c"></script>
 <script>if (window.lucide) lucide.createIcons();</script>
 <script>
 /* ลงทะเบียน service worker — ติดตั้งเป็นแอปลง home screen + ใช้งานออฟไลน์บางส่วน */
