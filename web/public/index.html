@@ -387,7 +387,9 @@ body::after{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
 .info-card #dIfaces .info-row:last-child{border-bottom:1px solid rgba(29,47,80,.6)}
 .ir-label{font-family:var(--font-mono);font-size:.52rem;letter-spacing:.5px;color:var(--dim);text-transform:uppercase;flex-shrink:0;display:inline-flex;align-items:center;gap:6px}
 .ir-label svg{width:1.2em;height:1.2em;color:var(--accent);flex-shrink:0}
-.ir-val{font-family:var(--font-mono);font-size:.66rem;color:var(--text);text-align:right;word-break:break-all}
+.ir-val{font-family:var(--font-mono);font-size:.66rem;color:var(--text);text-align:right;line-height:1.35;
+  overflow-wrap:anywhere}   /* เดิม word-break:break-all ตัดกลางคำ (AdGuardH|ome) + บรรทัดเบียดจนทับกัน */
+.hs-why{display:block;font-size:.8em;line-height:1.35;margin-top:2px}   /* เหตุผลที่ Health Score โดนหัก: บรรทัดของตัวเองใต้คะแนน */
 .ir-val.online{color:var(--ok);display:inline-flex;align-items:center;gap:7px;justify-content:flex-end;line-height:1}
 .ir-val.offline{color:var(--danger);display:inline-flex;align-items:center;gap:7px;justify-content:flex-end;line-height:1}
 .ir-val.online .live-dot,.ir-val.offline .live-dot{margin-top:.5px}
@@ -2121,7 +2123,7 @@ body::after{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
 </div>
 </div>
 
-<script src="app.js?v=20261129p"></script>
+<script src="app.js?v=20261211a"></script>
 <script>if (window.lucide) lucide.createIcons();</script>
 <script>
 /* ลงทะเบียน service worker — ติดตั้งเป็นแอปลง home screen + ใช้งานออฟไลน์บางส่วน */

@@ -2114,10 +2114,10 @@ function updateCards(d){
     const hs=H.score, el=document.getElementById('iHealth');
     if(el){ const lab=hs>=85?'ดีมาก':hs>=70?'ดี':hs>=50?'พอใช้':'ควรเช็ก';
       const col=hs>=85?C.ok:hs>=70?C.info:hs>=50?C.warn:C.danger;
-      const why=H.why.length?` · ${H.why.join(' · ')}`:'';
+      const why=H.why.join(' · ');
       el.title = H.why.length ? 'โดนหักคะแนน: '+H.why.join(', ') : 'ไม่มีปัญหาที่ต้องหักคะแนน';
       el.innerHTML=`<b style="color:${col}">${hs}</b><span style="color:var(--dim);font-size:.82em;margin-left:6px">${lab}</span>`
-        + (why?`<span style="color:${C.warn};font-size:.78em">${agEsc(why)}</span>`:''); }
+        + (why?`<span class="hs-why" style="color:${C.warn}">${agEsc(why)}</span>`:''); }
   }
   netPush(d);
   if(currentPanel==='system') renderNetChart();
