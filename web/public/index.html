@@ -319,8 +319,9 @@ body::after{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
   .topbar{background:color-mix(in srgb,var(--bg) 97%,transparent);-webkit-backdrop-filter:none;backdrop-filter:none}
   .brand-mono{font-size:.92rem;letter-spacing:1px}
   .mode-badge{display:none}   /* ซ่อน badge บนมือถือ — รู้โหมดจาก URL อยู่แล้ว ให้ปุ่มพอดีแถวเดียว */
-  .icon-btn{width:30px;height:30px}
-  .btn-reboot{width:30px;height:30px}
+  .icon-btn{width:36px;height:36px}
+  .btn-reboot{width:36px;height:36px}
+  .btn-shutdown{margin-left:6px}   /* กันกด Shutdown พลาดตอนจะกด Reboot */
 }
 
 /* main layout */
@@ -328,6 +329,13 @@ body::after{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
 .container{max-width:1280px;margin:0 auto;padding:18px 16px}
 @media(max-width:640px){.container{padding:12px 10px}}
 
+/* ผู้ใช้ตั้งเครื่องให้ลดการเคลื่อนไหว: จุดกะพริบ/ป้ายเต้น/ระฆังสั่น/glitch เล่นรอบเดียวแล้วหยุด
+   สถานะยังสื่อด้วยสีเหมือนเดิม · spinner ตอนโหลดยังหมุนต่อ เพราะบอกว่ากำลังทำงาน (audit 11 ธ.ค. 2569) */
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation-iteration-count:1 !important}
+  .note-sort i.spin{animation-iteration-count:infinite !important}
+  html{scroll-behavior:auto}
+}
 /* stat cards */
 .stat-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
 @media(max-width:640px){.stat-grid{grid-template-columns:repeat(2,1fr)}}
@@ -426,6 +434,7 @@ body::after{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
   box-shadow:var(--card-shadow);backdrop-filter:var(--panel-blur);
   padding:16px;margin-bottom:12px}
 .cc-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;flex-wrap:wrap}
+h2.cc-title{margin:0;font-weight:inherit;line-height:inherit}   /* หัวการ์ดเป็น h2 ให้ screen reader ข้ามไปทีละส่วนได้ (audit 11 ธ.ค.) */
 .cc-title{font-family:var(--font-mono);font-size:.72rem;letter-spacing:2px;
   color:var(--dim);text-transform:uppercase;display:inline-flex;align-items:center;gap:8px}
 .cc-title span{color:var(--text)}
@@ -442,6 +451,9 @@ body::after{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
 .delta-chip.down{color:var(--ok);border-color:rgba(0,229,160,.4);background:rgba(0,229,160,.07)}
 .legend-row{display:flex;align-items:center;gap:12px;font-family:var(--font-mono);font-size:.62rem;color:var(--dim)}
 .leg-dot{width:10px;height:10px;border-radius:2px;display:inline-block;margin-right:4px;vertical-align:middle}
+/* จอแคบมาก (≤375px เช่น iPhone SE/mini) + มีปุ่มออกจากระบบ = 7 ปุ่ม: 36px แล้วปุ่ม Shutdown ตกบรรทัด */
+@media(max-width:640px){.topbar-inner{column-gap:6px}.topbar-sep{margin:0 3px}}   /* ปุ่ม 36px 7 ปุ่ม + ช่องว่างเดิม 9px ล้นที่ 390 */
+@media(max-width:375px){.topbar-inner{column-gap:4px}.topbar .icon-btn,.topbar .btn-reboot{width:32px;height:32px}.topbar .btn-shutdown{margin-left:4px}}
 .chart-wrap{position:relative;width:100%}
 
 /* section nav */
@@ -1390,8 +1402,8 @@ body::after{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
 <div class="modal-bg" id="settingsModal">
   <div class="modal-box settings-box">
     <div class="set-head">
-      <div class="cc-title"><i data-lucide="sliders-horizontal"></i>ตั้งค่าหน้าตา</div>
-      <button class="icon-btn" onclick="closeSettings()"><i data-lucide="x"></i></button>
+      <h2 class="cc-title"><i data-lucide="sliders-horizontal"></i>ตั้งค่าหน้าตา</h2>
+      <button class="icon-btn" onclick="closeSettings()" aria-label="ปิด" title="ปิด"><i data-lucide="x"></i></button>
     </div>
     <div class="set-row">
       <div class="set-lbl">ธีม (Theme) — เลือกสีหน้าจอ</div>
@@ -1472,8 +1484,8 @@ body::after{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
 <div class="modal-bg" id="alertsModal">
   <div class="modal-box settings-box">
     <div class="set-head">
-      <div class="cc-title"><i data-lucide="bell"></i>การแจ้งเตือน &amp; Event Log</div>
-      <button class="icon-btn" onclick="closeAlerts()"><i data-lucide="x"></i></button>
+      <h2 class="cc-title"><i data-lucide="bell"></i>การแจ้งเตือน &amp; Event Log</h2>
+      <button class="icon-btn" onclick="closeAlerts()" aria-label="ปิด" title="ปิด"><i data-lucide="x"></i></button>
     </div>
 
     <div class="set-row">
@@ -1533,8 +1545,8 @@ body::after{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
 <div class="modal-bg" id="previewModal">
   <div class="modal-box preview-box">
     <div class="set-head">
-      <div class="cc-title"><i data-lucide="file-text"></i><span id="pvTitle" style="word-break:break-all"></span></div>
-      <button class="icon-btn" onclick="closePreview()"><i data-lucide="x"></i></button>
+      <h2 class="cc-title"><i data-lucide="file-text"></i><span id="pvTitle" style="word-break:break-all"></span></h2>
+      <button class="icon-btn" onclick="closePreview()" aria-label="ปิด" title="ปิด"><i data-lucide="x"></i></button>
     </div>
     <pre class="pv-content" id="pvContent"></pre>
     <div class="pv-foot">
@@ -1549,7 +1561,7 @@ body::after{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
 <div id="toastWrap" class="toast-wrap"></div>
 
 <div class="page">
-<div class="container">
+<div class="container" role="main">
 
   <!-- Dashboard head (stat cards + compare + Pi info) — โชว์เฉพาะแท็บ อุณหภูมิ -->
   <div id="dashHead">
@@ -1590,7 +1602,7 @@ body::after{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
   <div class="dual-row">
     <div class="chart-card">
       <div class="cc-head">
-        <div class="cc-title"><i data-lucide="thermometer-sun"></i>วันนี้ vs เมื่อวาน</div>
+        <h2 class="cc-title"><i data-lucide="thermometer-sun"></i>วันนี้ vs เมื่อวาน</h2>
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
           <div class="legend-row">
             <span><span class="leg-dot" style="background:rgba(51,153,255,.7)"></span>วันนี้</span>
@@ -1605,7 +1617,7 @@ body::after{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
     </div>
     <div class="chart-card info-card">
       <div class="cc-head" style="margin-bottom:8px">
-        <div class="cc-title"><i data-lucide="activity"></i>ข้อมูล Pi</div>
+        <h2 class="cc-title"><i data-lucide="activity"></i>ข้อมูล Pi</h2>
       </div>
       <div class="info-row"><span class="ir-label"><i data-lucide="activity"></i>Status</span><span class="ir-val online" id="iPiStatus"><span class="live-dot"></span>ONLINE</span></div>
       <div class="info-row"><span class="ir-label"><i data-lucide="heart-pulse"></i>Health Score</span><span class="ir-val" id="iHealth">--</span></div>
@@ -1623,7 +1635,7 @@ body::after{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
   <!-- การ์ด 24 ชม. (สลับ metric ได้ — ใช้ข้อมูลจากระบบ History) -->
   <div class="chart-card" style="margin-bottom:16px">
     <div class="cc-head">
-      <div class="cc-title"><i data-lucide="activity"></i><span id="dash24Title">อุณหภูมิ</span> — 24 ชม.</div>
+      <h2 class="cc-title"><i data-lucide="activity"></i><span id="dash24Title">อุณหภูมิ</span> — 24 ชม.</h2>
       <div class="d24-tabs" id="dash24Tabs">
         <button class="d24-tab active" data-m="temp" onclick="setDash24('temp')">TEMP</button>
         <button class="d24-tab" data-m="cpu" onclick="setDash24('cpu')">CPU</button>
@@ -1644,7 +1656,7 @@ body::after{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
   <div id="panel-system" class="s-panel">
     <div class="chart-card">
       <div class="cc-head">
-        <div class="cc-title"><i data-lucide="arrow-down-up"></i>Network throughput — live</div>
+        <h2 class="cc-title"><i data-lucide="arrow-down-up"></i>Network throughput — live</h2>
         <div class="legend-row">
           <span><span class="leg-dot" style="background:rgba(51,153,255,.7)"></span>Download</span>
           <span><span class="leg-dot" style="background:rgba(0,229,160,.7)"></span>Upload</span>
@@ -1654,7 +1666,7 @@ body::after{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
     </div>
     <div class="chart-card">
       <div class="cc-head">
-        <div class="cc-title"><i data-lucide="cpu"></i>CPU วันนี้ vs เมื่อวาน</div>
+        <h2 class="cc-title"><i data-lucide="cpu"></i>CPU วันนี้ vs เมื่อวาน</h2>
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
           <div class="legend-row">
             <span><span class="leg-dot" style="background:rgba(51,153,255,.7)"></span>วันนี้</span>
@@ -1669,7 +1681,7 @@ body::after{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
     </div>
     <div class="chart-card">
       <div class="cc-head">
-        <div class="cc-title"><i data-lucide="memory-stick"></i>RAM วันนี้ vs เมื่อวาน</div>
+        <h2 class="cc-title"><i data-lucide="memory-stick"></i>RAM วันนี้ vs เมื่อวาน</h2>
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
           <div class="legend-row">
             <span><span class="leg-dot" style="background:rgba(51,153,255,.7)"></span>วันนี้</span>
@@ -1684,7 +1696,7 @@ body::after{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
     </div>
     <div class="chart-card">
       <div class="cc-head">
-        <div class="cc-title"><i data-lucide="hard-drive"></i>DISK วันนี้ vs เมื่อวาน</div>
+        <h2 class="cc-title"><i data-lucide="hard-drive"></i>DISK วันนี้ vs เมื่อวาน</h2>
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
           <div class="legend-row">
             <span><span class="leg-dot" style="background:rgba(51,153,255,.7)"></span>วันนี้</span>
@@ -1706,7 +1718,7 @@ body::after{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
     </div>
     <div class="chart-card">
       <div class="cc-head">
-        <div class="cc-title"><i data-lucide="cpu"></i>CPU % — <span id="sysDateLabel">วันนี้</span></div>
+        <h2 class="cc-title"><i data-lucide="cpu"></i>CPU % — <span id="sysDateLabel">วันนี้</span></h2>
         <div class="sum-mini" id="cpuSum"></div>
       </div>
       <div class="chart-wrap" style="height:220px">
@@ -1715,11 +1727,11 @@ body::after{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
       </div>
     </div>
     <div class="chart-card">
-      <div class="cc-head"><div class="cc-title"><i data-lucide="memory-stick"></i>RAM %</div><div class="sum-mini" id="ramSum"></div></div>
+      <div class="cc-head"><h2 class="cc-title"><i data-lucide="memory-stick"></i>RAM %</h2><div class="sum-mini" id="ramSum"></div></div>
       <div class="chart-wrap" style="height:220px"><canvas id="ramChart"></canvas></div>
     </div>
     <div class="chart-card">
-      <div class="cc-head"><div class="cc-title"><i data-lucide="hard-drive"></i>Disk %</div><div class="sum-mini" id="diskSum"></div></div>
+      <div class="cc-head"><h2 class="cc-title"><i data-lucide="hard-drive"></i>Disk %</h2><div class="sum-mini" id="diskSum"></div></div>
       <div class="chart-wrap" style="height:220px"><canvas id="diskChart"></canvas></div>
     </div>
   </div>
@@ -1728,7 +1740,7 @@ body::after{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
   <div id="panel-monthly" class="s-panel">
     <div class="chart-card">
       <div class="cc-head">
-        <div class="cc-title"><i data-lucide="thermometer-sun"></i>อุณหภูมิ เดือนนี้ vs เดือนก่อน</div>
+        <h2 class="cc-title"><i data-lucide="thermometer-sun"></i>อุณหภูมิ เดือนนี้ vs เดือนก่อน</h2>
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
           <div class="legend-row">
             <span><span class="leg-dot" style="background:rgba(51,153,255,.7)"></span>เดือนนี้</span>
@@ -1743,7 +1755,7 @@ body::after{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
     </div>
     <div class="chart-card">
       <div class="cc-head">
-        <div class="cc-title"><i data-lucide="cpu"></i>CPU เดือนนี้ vs เดือนก่อน</div>
+        <h2 class="cc-title"><i data-lucide="cpu"></i>CPU เดือนนี้ vs เดือนก่อน</h2>
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
           <div class="legend-row">
             <span><span class="leg-dot" style="background:rgba(51,153,255,.7)"></span>เดือนนี้</span>
@@ -1758,7 +1770,7 @@ body::after{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
     </div>
     <div class="chart-card">
       <div class="cc-head">
-        <div class="cc-title"><i data-lucide="memory-stick"></i>RAM เดือนนี้ vs เดือนก่อน</div>
+        <h2 class="cc-title"><i data-lucide="memory-stick"></i>RAM เดือนนี้ vs เดือนก่อน</h2>
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
           <div class="legend-row">
             <span><span class="leg-dot" style="background:rgba(51,153,255,.7)"></span>เดือนนี้</span>
@@ -1773,7 +1785,7 @@ body::after{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
     </div>
     <div class="chart-card">
       <div class="cc-head">
-        <div class="cc-title"><i data-lucide="hard-drive"></i>DISK เดือนนี้ vs เดือนก่อน</div>
+        <h2 class="cc-title"><i data-lucide="hard-drive"></i>DISK เดือนนี้ vs เดือนก่อน</h2>
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
           <div class="legend-row">
             <span><span class="leg-dot" style="background:rgba(51,153,255,.7)"></span>เดือนนี้</span>
@@ -1788,21 +1800,21 @@ body::after{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
     </div>
     <div class="chart-card">
       <div class="cc-head">
-        <div class="cc-title"><i data-lucide="thermometer"></i>อุณหภูมิรายวัน — <span id="mTempTitle">--</span></div>
+        <h2 class="cc-title"><i data-lucide="thermometer"></i>อุณหภูมิรายวัน — <span id="mTempTitle">--</span></h2>
         <div class="sum-mini" id="mTempSum"></div>
       </div>
       <div class="chart-wrap" style="height:260px"><canvas id="mTempChart"></canvas></div>
     </div>
     <div class="chart-card">
-      <div class="cc-head"><div class="cc-title"><i data-lucide="cpu"></i>CPU % รายวัน</div><div class="sum-mini" id="mCpuSum"></div></div>
+      <div class="cc-head"><h2 class="cc-title"><i data-lucide="cpu"></i>CPU % รายวัน</h2><div class="sum-mini" id="mCpuSum"></div></div>
       <div class="chart-wrap" style="height:200px"><canvas id="mCpuChart"></canvas></div>
     </div>
     <div class="chart-card">
-      <div class="cc-head"><div class="cc-title"><i data-lucide="memory-stick"></i>RAM % รายวัน</div><div class="sum-mini" id="mRamSum"></div></div>
+      <div class="cc-head"><h2 class="cc-title"><i data-lucide="memory-stick"></i>RAM % รายวัน</h2><div class="sum-mini" id="mRamSum"></div></div>
       <div class="chart-wrap" style="height:200px"><canvas id="mRamChart"></canvas></div>
     </div>
     <div class="chart-card">
-      <div class="cc-head"><div class="cc-title"><i data-lucide="hard-drive"></i>DISK % รายวัน</div><div class="sum-mini" id="mDiskSum"></div></div>
+      <div class="cc-head"><h2 class="cc-title"><i data-lucide="hard-drive"></i>DISK % รายวัน</h2><div class="sum-mini" id="mDiskSum"></div></div>
       <div class="chart-wrap" style="height:200px"><canvas id="mDiskChart"></canvas></div>
     </div>
   </div>
@@ -1818,7 +1830,7 @@ body::after{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
     </div>
     <div class="chart-card">
       <div class="cc-head">
-        <div class="cc-title"><i data-lucide="thermometer"></i>อุณหภูมิ — <span id="histRangeLabel">24 ชม.</span></div>
+        <h2 class="cc-title"><i data-lucide="thermometer"></i>อุณหภูมิ — <span id="histRangeLabel">24 ชม.</span></h2>
         <div class="sum-mini" id="histTempSum"></div>
       </div>
       <div class="chart-wrap" style="height:230px">
@@ -1827,15 +1839,15 @@ body::after{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
       </div>
     </div>
     <div class="chart-card">
-      <div class="cc-head"><div class="cc-title"><i data-lucide="cpu"></i>CPU %</div><div class="sum-mini" id="histCpuSum"></div></div>
+      <div class="cc-head"><h2 class="cc-title"><i data-lucide="cpu"></i>CPU %</h2><div class="sum-mini" id="histCpuSum"></div></div>
       <div class="chart-wrap" style="height:200px"><canvas id="histCpuChart"></canvas></div>
     </div>
     <div class="chart-card">
-      <div class="cc-head"><div class="cc-title"><i data-lucide="memory-stick"></i>RAM %</div><div class="sum-mini" id="histRamSum"></div></div>
+      <div class="cc-head"><h2 class="cc-title"><i data-lucide="memory-stick"></i>RAM %</h2><div class="sum-mini" id="histRamSum"></div></div>
       <div class="chart-wrap" style="height:200px"><canvas id="histRamChart"></canvas></div>
     </div>
     <div class="chart-card">
-      <div class="cc-head"><div class="cc-title"><i data-lucide="hard-drive"></i>DISK %</div><div class="sum-mini" id="histDiskSum"></div></div>
+      <div class="cc-head"><h2 class="cc-title"><i data-lucide="hard-drive"></i>DISK %</h2><div class="sum-mini" id="histDiskSum"></div></div>
       <div class="chart-wrap" style="height:200px"><canvas id="histDiskChart"></canvas></div>
     </div>
 
@@ -1849,7 +1861,7 @@ body::after{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
     </div>
     <div class="chart-card">
       <div class="cc-head">
-        <div class="cc-title"><i data-lucide="thermometer"></i>อุณหภูมิรายชั่วโมง — <span id="tempDateLabel">วันนี้</span></div>
+        <h2 class="cc-title"><i data-lucide="thermometer"></i>อุณหภูมิรายชั่วโมง — <span id="tempDateLabel">วันนี้</span></h2>
         <div class="sum-mini" id="tempSum"></div>
       </div>
       <div class="chart-wrap" style="height:280px">
@@ -1863,7 +1875,7 @@ body::after{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
   <div id="panel-device" class="s-panel">
     <div class="chart-card">
       <div class="cc-head">
-        <div class="cc-title"><i data-lucide="shield-check"></i>Blackbox</div>
+        <h2 class="cc-title"><i data-lucide="shield-check"></i>Blackbox</h2>
         <span class="data-count" id="bbNote">—</span>
       </div>
       <div class="bb-grid">
@@ -1899,7 +1911,7 @@ body::after{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
     </div>
     <div class="info-grid">
       <div class="chart-card info-card">
-        <div class="cc-head" style="margin-bottom:8px"><div class="cc-title"><i data-lucide="hard-drive"></i>OS &amp; Hardware</div></div>
+        <div class="cc-head" style="margin-bottom:8px"><h2 class="cc-title"><i data-lucide="hard-drive"></i>OS &amp; Hardware</h2></div>
         <div class="info-row"><span class="ir-label"><i data-lucide="cpu"></i>Model</span><span class="ir-val" id="dModel"><i class="sk-val" style="width:120px"></i></span></div>
         <div class="info-row"><span class="ir-label"><i data-lucide="disc"></i>OS</span><span class="ir-val" id="dOS"><i class="sk-val" style="width:96px"></i></span></div>
         <div class="info-row"><span class="ir-label"><i data-lucide="square-terminal"></i>Kernel</span><span class="ir-val" id="dKernel"><i class="sk-val" style="width:130px"></i></span></div>
@@ -1908,7 +1920,7 @@ body::after{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
         <div class="info-row"><span class="ir-label"><i data-lucide="clock"></i>Uptime</span><span class="ir-val online" id="dUptime"><i class="sk-val" style="width:88px"></i></span></div>
       </div>
       <div class="chart-card info-card">
-        <div class="cc-head" style="margin-bottom:8px"><div class="cc-title"><i data-lucide="wifi"></i>Network</div></div>
+        <div class="cc-head" style="margin-bottom:8px"><h2 class="cc-title"><i data-lucide="wifi"></i>Network</h2></div>
         <div class="info-row"><span class="ir-label"><i data-lucide="globe"></i>Internet</span><span class="ir-val" id="dNet"><i class="sk-val" style="width:78px"></i></span></div>
         <div class="info-row"><span class="ir-label"><i data-lucide="network"></i>Primary IP</span><span class="ir-val" id="dIP"><i class="sk-val" style="width:110px"></i></span></div>
         <div id="dIfaces"></div>
@@ -1923,12 +1935,12 @@ body::after{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
       </div>
     </div>
     <div class="chart-card">
-      <div class="cc-head"><div class="cc-title"><i data-lucide="hard-drive"></i>Disk Partitions</div><span class="data-count" id="dskNote"></span></div>
+      <div class="cc-head"><h2 class="cc-title"><i data-lucide="hard-drive"></i>Disk Partitions</h2><span class="data-count" id="dskNote"></span></div>
       <div id="dskList" class="dsk-list"><div class="sk-line" style="height:46px"></div><div class="sk-line" style="height:46px"></div></div>
     </div>
     <div class="chart-card">
       <div class="cc-head">
-        <div class="cc-title"><i data-lucide="globe"></i>Internet Speedtest</div>
+        <h2 class="cc-title"><i data-lucide="globe"></i>Internet Speedtest</h2>
         <button class="st-btn" id="stBtn" onclick="runSpeedtest()"><i data-lucide="zap"></i>วัดความเร็ว</button>
       </div>
       <div class="st-empty" id="stEmpty">กดปุ่มเพื่อวัดความเร็วเน็ตกับ Cloudflare (ใช้เวลา ~20 วินาที)</div>
@@ -1940,23 +1952,23 @@ body::after{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
       <div class="st-meta" id="stMeta"></div>
     </div>
     <div class="chart-card">
-      <div class="cc-head"><div class="cc-title"><i data-lucide="settings-2"></i>Services</div><span class="data-count" id="svcNote"></span></div>
+      <div class="cc-head"><h2 class="cc-title"><i data-lucide="settings-2"></i>Services</h2><span class="data-count" id="svcNote"></span></div>
       <div id="svcList" class="svc-list"><div class="sk-line" style="height:56px"></div><div class="sk-line" style="height:56px"></div><div class="sk-line" style="height:56px"></div></div>
     </div>
     <div class="chart-card">
-      <div class="cc-head"><div class="cc-title"><i data-lucide="list-tree"></i>Top Processes</div><span class="data-count" id="dProcNote"></span></div>
+      <div class="cc-head"><h2 class="cc-title"><i data-lucide="list-tree"></i>Top Processes</h2><span class="data-count" id="dProcNote"></span></div>
       <table class="proc-table">
         <thead><tr><th>PID</th><th>Process</th><th class="num">CPU %</th><th class="num">MEM %</th></tr></thead>
         <tbody id="dProcBody"><tr><td colspan="4" class="sk-cell"><div class="sk-line" style="height:30px"></div><div class="sk-line" style="height:30px"></div><div class="sk-line" style="height:30px"></div><div class="sk-line" style="height:30px"></div><div class="sk-line" style="height:30px"></div></td></tr></tbody>
       </table>
     </div>
     <div class="chart-card">
-      <div class="cc-head"><div class="cc-title"><i data-lucide="rotate-ccw"></i>Reboot History</div><span class="data-count" id="rbNote"></span></div>
+      <div class="cc-head"><h2 class="cc-title"><i data-lucide="rotate-ccw"></i>Reboot History</h2><span class="data-count" id="rbNote"></span></div>
       <div id="rbList" class="rb-list"><div class="sk-line" style="height:42px"></div><div class="sk-line" style="height:42px"></div><div class="sk-line" style="height:42px"></div></div>
     </div>
     <div class="chart-card">
       <div class="cc-head">
-        <div class="cc-title"><i data-lucide="scroll-text"></i>Service Logs</div>
+        <h2 class="cc-title"><i data-lucide="scroll-text"></i>Service Logs</h2>
         <button class="st-btn" id="logBtn" onclick="loadLogs()"><i data-lucide="refresh-cw"></i>โหลด log</button>
       </div>
       <pre id="logBox" class="log-box">กดปุ่ม "โหลด log" เพื่อดู journalctl ล่าสุดของ service (LAN only)</pre>
@@ -1967,7 +1979,7 @@ body::after{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
   <div id="panel-terminal" class="s-panel">
     <div class="chart-card term-card">
       <div class="cc-head">
-        <div class="cc-title"><i data-lucide="terminal"></i>Web Terminal (PTY)</div>
+        <h2 class="cc-title"><i data-lucide="terminal"></i>Web Terminal (PTY)</h2>
         <span class="data-count" id="termNote">LAN only · interactive shell</span>
       </div>
       <div class="term-quick" id="termQuick">
@@ -1989,7 +2001,7 @@ body::after{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
   <!-- Panel: Files (DropZone / File Transfer) -->
   <div id="panel-files" class="s-panel">
     <div class="chart-card">
-      <div class="cc-head"><div class="cc-title"><i data-lucide="folder"></i>File Transfer</div><span class="data-count" id="filesNote"></span></div>
+      <div class="cc-head"><h2 class="cc-title"><i data-lucide="folder"></i>File Transfer</h2><span class="data-count" id="filesNote"></span></div>
       <div id="dropZone" class="dropzone">
         <i data-lucide="upload-cloud"></i>
         <div class="dz-text">ลากไฟล์มาวางที่นี่</div>
@@ -2022,7 +2034,7 @@ body::after{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
   <!-- Panel: Notes -->
   <div id="panel-notes" class="s-panel">
     <div class="chart-card">
-      <div class="cc-head"><div class="cc-title"><i data-lucide="sticky-note"></i>Notes</div><span class="data-count" id="notesNote"></span></div>
+      <div class="cc-head"><h2 class="cc-title"><i data-lucide="sticky-note"></i>Notes</h2><span class="data-count" id="notesNote"></span></div>
       <div class="note-compose">
         <input id="noteNewTitle" class="note-title-input" placeholder="หัวข้อ (ไม่ใส่ก็ได้)">
         <textarea id="noteNew" class="note-input" placeholder="เขียนโน้ต หรือ วางลิงก์ที่นี่… (กด Ctrl+Enter เพื่อบันทึก)"></textarea>
@@ -2043,7 +2055,7 @@ body::after{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
   <!-- AJPAO Home: ดึงสรุปแอร์จาก AJPAO Home (พอร์ต 5100 บน Pi เครื่องเดียวกัน) — แสดงเฉพาะ LAN, ติดต่อไม่ได้ = ซ่อนการ์ด -->
   <div class="chart-card adguard-card" id="airconCard" style="display:none">
     <div class="cc-head">
-      <div class="cc-title"><i data-lucide="house"></i>AJPAO Home</div>
+      <h2 class="cc-title"><i data-lucide="house"></i>AJPAO Home</h2>
       <a class="ag-btn ag-btn-toggle" id="acOpen" target="_blank" rel="noopener"><i data-lucide="external-link"></i>เปิด AJPAO Home</a>
     </div>
     <div class="ag-grid">
@@ -2065,7 +2077,7 @@ body::after{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
   <!-- Network & AdGuard Security zone (ล่างสุด) -->
   <div class="chart-card adguard-card" id="adguardCard" style="display:none">
     <div class="cc-head">
-      <div class="cc-title"><i data-lucide="shield"></i>Network &amp; AdGuard Security</div>
+      <h2 class="cc-title"><i data-lucide="shield"></i>Network &amp; AdGuard Security</h2>
       <span class="ag-status" id="agStatus"><span class="ag-dot" id="agDot"></span><span id="agStatusText">LOADING…</span></span>
     </div>
     <!-- Skeleton loader (โชว์ระหว่างรอข้อมูล) -->
@@ -2123,7 +2135,7 @@ body::after{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
 </div>
 </div>
 
-<script src="app.js?v=20261211a"></script>
+<script src="app.js?v=20261211b"></script>
 <script>if (window.lucide) lucide.createIcons();</script>
 <script>
 /* ลงทะเบียน service worker — ติดตั้งเป็นแอปลง home screen + ใช้งานออฟไลน์บางส่วน */
