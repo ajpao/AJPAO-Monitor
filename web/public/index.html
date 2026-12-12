@@ -936,6 +936,50 @@ h2.cc-title{margin:0;font-weight:inherit;line-height:inherit}   /* หัวก�
 .pv-foot .modal-confirm{display:inline-flex;align-items:center;gap:6px}
 .pv-foot .modal-confirm svg{width:1.05em;height:1.05em}
 
+/* image lightbox เต็มจอ (สไตล์เดียวกับ pj travel) */
+.lbx{display:none;position:fixed;inset:0;z-index:300;background:#000;flex-direction:column;
+  touch-action:none;-webkit-user-select:none;user-select:none}
+.lbx.open{display:flex}
+.lbx-bar{position:absolute;inset:0 0 auto 0;z-index:20;display:flex;align-items:center;gap:12px;
+  padding:calc(14px + env(safe-area-inset-top)) 18px 42px;color:#fff;pointer-events:none;
+  background:linear-gradient(to bottom,rgba(0,0,0,.72),rgba(0,0,0,.28),transparent)}
+.lbx-bar>*{pointer-events:auto}
+.lbx-meta{min-width:0;flex:1;line-height:1.25}
+.lbx-meta .nm{font-size:.9rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lbx-meta .sz{font-size:.72rem;color:rgba(255,255,255,.6);font-family:var(--font-mono)}
+.lbx-actions{margin-left:auto;display:flex;align-items:center;gap:8px}
+.lbx-btn{width:40px;height:40px;flex-shrink:0;display:grid;place-items:center;border:none;cursor:pointer;
+  border-radius:50%;background:rgba(255,255,255,.14);color:#fff;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);transition:.15s}
+.lbx-btn:hover{background:rgba(255,255,255,.3)}
+.lbx-btn:disabled{opacity:.35;cursor:default}
+.lbx-btn:disabled:hover{background:rgba(255,255,255,.14)}
+.lbx-btn svg{width:20px;height:20px}
+.lbx-btn.close{background:rgba(255,255,255,.22)}
+.lbx-stage{flex:1;min-height:0;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center}
+.lbx-imgwrap{width:100%;height:100%;display:flex;align-items:center;justify-content:center;
+  transition:transform .18s ease-out}
+.lbx-imgwrap.drag{transition:none}
+.lbx-imgwrap img{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;display:block;
+  -webkit-user-drag:none;user-select:none}
+.lbx-nav{position:absolute;top:50%;transform:translateY(-50%);z-index:10;width:48px;height:48px;
+  display:grid;place-items:center;border:none;cursor:pointer;border-radius:50%;
+  background:rgba(255,255,255,.15);color:#fff;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);transition:.15s}
+.lbx-nav:hover{background:rgba(255,255,255,.3)}
+.lbx-nav.prev{left:16px}.lbx-nav.next{right:16px}
+.lbx-nav svg{width:28px;height:28px}
+.lbx-count{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);z-index:10;
+  background:rgba(0,0,0,.5);color:rgba(255,255,255,.85);font-size:.74rem;font-weight:600;
+  font-family:var(--font-mono);padding:5px 12px;border-radius:999px;pointer-events:none}
+.lbx-spin{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);z-index:5;
+  width:40px;height:40px;border-radius:50%;background:rgba(0,0,0,.5);display:grid;place-items:center}
+.lbx-spin svg{width:20px;height:20px;color:#fff;animation:lbxspin 1s linear infinite}
+@keyframes lbxspin{to{transform:rotate(360deg)}}
+.lbx-err{color:#fff;font-family:var(--font-sans);font-size:.9rem;text-align:center;padding:20px}
+@media (max-width:640px){
+  .lbx-nav{display:none}
+  .lbx-btn.hide-sm{display:none}
+}
+
 /* settings modal */
 .settings-box{max-width:640px;width:92%;text-align:left;border-color:var(--border);box-shadow:0 0 48px rgba(0,0,0,.4);padding:22px 26px;max-height:86vh;overflow-y:auto;
   background-color:var(--bg);background-image:linear-gradient(var(--panel),var(--panel)),linear-gradient(var(--panel),var(--panel));
@@ -1566,6 +1610,27 @@ h2.cc-title{margin:0;font-weight:inherit;line-height:inherit}   /* หัวก�
       <button class="modal-confirm accent" id="pvCopyBtn" onclick="copyPreview()"><i data-lucide="copy"></i>คัดลอกทั้งหมด</button>
       <button class="modal-confirm accent" id="pvOpenBtn" onclick="pvOpenImage()" style="display:none"><i data-lucide="external-link"></i>เปิดเต็มจอ</button>
     </div>
+  </div>
+</div>
+
+<!-- image lightbox เต็มจอ (สไตล์เดียวกับ pj travel) -->
+<div class="lbx" id="imgLbx">
+  <div class="lbx-bar">
+    <button class="lbx-btn close" id="lbxClose" aria-label="ปิด" title="ปิด (Esc)"><i data-lucide="x"></i></button>
+    <div class="lbx-meta"><div class="nm" id="lbxName"></div><div class="sz" id="lbxSize"></div></div>
+    <div class="lbx-actions">
+      <button class="lbx-btn hide-sm" id="lbxZoomOut" title="ย่อ (−)"><i data-lucide="zoom-out"></i></button>
+      <button class="lbx-btn hide-sm" id="lbxZoomIn" title="ขยาย (+)"><i data-lucide="zoom-in"></i></button>
+      <button class="lbx-btn" id="lbxDl" title="ดาวน์โหลด"><i data-lucide="download"></i></button>
+      <button class="lbx-btn hide-sm" id="lbxOpen" title="เปิดรูปเต็มในแท็บใหม่"><i data-lucide="external-link"></i></button>
+      <button class="lbx-btn hide-sm" id="lbxFs" title="เต็มจอ (F)"><i data-lucide="maximize"></i></button>
+    </div>
+  </div>
+  <div class="lbx-stage" id="lbxStage">
+    <div class="lbx-imgwrap" id="lbxImgWrap"></div>
+    <button class="lbx-nav prev" id="lbxPrev" aria-label="รูปก่อนหน้า"><i data-lucide="chevron-left"></i></button>
+    <button class="lbx-nav next" id="lbxNext" aria-label="รูปถัดไป"><i data-lucide="chevron-right"></i></button>
+    <span class="lbx-count" id="lbxCount"></span>
   </div>
 </div>
 
