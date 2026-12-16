@@ -18,6 +18,7 @@ AJPAO-Monitor — single-file Raspberry Pi monitor.
 
 import os
 import io
+import errno
 import re
 import glob
 import csv
@@ -42,6 +43,7 @@ import termios
 from functools import wraps
 from flask import Flask, jsonify, send_from_directory, request, session, Response
 from flask_sock import Sock
+from werkzeug.exceptions import ClientDisconnected, RequestEntityTooLarge
 from dotenv import load_dotenv
 
 import matplotlib
@@ -167,6 +169,23 @@ def init_db():
             ua         TEXT,
             created    TEXT,
             last_seen  TEXT
+        )
+    """)
+    # ประวัติงานไฟล์ (อัปโหลด/ดาวน์โหลด/ลบ/เปลี่ยนชื่อ) — แท็บ FILES ดูย้อนหลังได้ (เพิ่ม 2026-12-16)
+    con.execute("""
+        CREATE TABLE IF NOT EXISTS file_log (
+            id          INTEGER PRIMARY KEY AUTOINCREMENT,
+            ts          TEXT NOT NULL,       -- เวลาเริ่มงาน
+            action      TEXT NOT NULL,       -- upload | download | delete | rename
+            name        TEXT,
+            detail      TEXT,
+            size        INTEGER,             -- bytes
+            duration_ms INTEGER,
+            ip          TEXT,
+            device      TEXT,
+            ua          TEXT,
+            ok          INTEGER NOT NULL,    -- 1 สำเร็จ / 0 ล้มเหลว
+            error       TEXT                 -- สาเหตุที่ล้มเหลว
         )
     """)
     con.commit()
@@ -1513,6 +1532,107 @@ def _files_safe(name):
     return p
 
 
+# ─── ประวัติงานไฟล์ (file_log) ───
+_FILE_LOG_KEEP = 3000          # เก็บล่าสุดกี่รายการ (เก่ากว่านั้นลบทิ้งอัตโนมัติ)
+
+
+def _device_label(ua):
+    """User-Agent → ชื่ออุปกรณ์อ่านง่าย เช่น 'iPhone · Safari', 'Windows · Chrome'"""
+    ua = ua or ""
+    if not ua:
+        return "ไม่ทราบอุปกรณ์"
+    for key, label in (("curl/", "curl"), ("python-requests", "สคริปต์ Python"), ("Wget", "wget")):
+        if key in ua:
+            return label
+    os_ = ("iPhone" if "iPhone" in ua else "iPad" if "iPad" in ua else "Android" if "Android" in ua else
+           "Windows" if "Windows" in ua else "Mac" if "Macintosh" in ua else "Linux" if "Linux" in ua else "")
+    br = ("Edge" if "Edg" in ua else "Opera" if "OPR/" in ua else
+          "Firefox" if ("Firefox/" in ua or "FxiOS" in ua) else
+          "Chrome" if ("Chrome/" in ua or "CriOS" in ua) else "Safari" if "Safari/" in ua else "")
+    return " · ".join(x for x in (os_, br) if x) or ua[:40]
+
+
+def _req_who():
+    """(เวลาเริ่ม, IP, UA) ของคำขอปัจจุบัน — จับไว้ตอนต้น เพราะ callback หลังส่งไฟล์จบไม่มี request context แล้ว"""
+    return (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), request.remote_addr,
+            (request.headers.get("User-Agent") or "")[:300])
+
+
+def _fmt_ms(ms):
+    s = ms / 1000
+    if s < 60:
+        return f"{s:.1f} วิ"
+    m, s = divmod(int(s), 60)
+    if m < 60:
+        return f"{m} นาที {s} วิ"
+    h, m = divmod(m, 60)
+    return f"{h} ชม. {m} นาที"
+
+
+def _fmt_bytes(b):
+    b = b or 0
+    for unit, n in (("GB", 1 << 30), ("MB", 1 << 20), ("KB", 1 << 10)):
+        if b >= n:
+            return f"{b / n:.1f} {unit}"
+    return f"{b} B"
+
+
+def _file_err(e):
+    """exception → สาเหตุภาษาคน สำหรับเก็บใน log/แสดงผู้ใช้"""
+    if isinstance(e, RequestEntityTooLarge):
+        return f"ไฟล์ใหญ่เกินลิมิต {FILES_MAX_MB / 1024:g} GB"
+    if isinstance(e, ClientDisconnected):
+        return "การเชื่อมต่อหลุดระหว่างส่ง — Pi ได้รับไฟล์ไม่ครบ"
+    if isinstance(e, OSError):
+        if e.errno == errno.ENOSPC:
+            return "พื้นที่เต็ม (No space left on device)"
+        if e.errno in (errno.EACCES, errno.EPERM):
+            return "ไม่มีสิทธิ์เขียนไฟล์ (Permission denied)"
+        return f"เขียน/อ่านไฟล์ไม่สำเร็จ: {e.strerror or e}"
+    return f"{type(e).__name__}: {e}"
+
+
+def file_log(action, name, ok, error=None, *, size=None, ms=None, detail=None, who=None):
+    """บันทึกงานไฟล์ 1 รายการ — ห้ามทำให้งานหลักพัง (กลืน error ของตัวเอง)"""
+    try:
+        ts, ip, ua = who or _req_who()
+        con = sqlite3.connect(DB_PATH, timeout=10)
+        con.execute(
+            "INSERT INTO file_log (ts, action, name, detail, size, duration_ms, ip, device, ua, ok, error) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            (ts, action, name, detail, size, ms, ip, _device_label(ua), ua, 1 if ok else 0, error))
+        con.execute("DELETE FROM file_log WHERE id <= (SELECT MAX(id) FROM file_log) - ?", (_FILE_LOG_KEEP,))
+        con.commit()
+        con.close()
+    except Exception as e:
+        print(f"[files] บันทึกประวัติไม่สำเร็จ: {e}")
+
+
+def _counting_iter(it, on_done):
+    """ห่อ body ของไฟล์ที่ส่ง เพื่อนับ byte ที่ส่งไปจริง — เรียก on_done(sent) ตอนจบหรือตอนผู้ใช้ยกเลิก/หลุด"""
+    sent = 0
+    try:
+        for chunk in it:
+            sent += len(chunk)
+            yield chunk
+    finally:
+        close = getattr(it, "close", None)
+        if close:
+            try:
+                close()
+            except Exception:
+                pass
+        on_done(sent)
+
+
+def _upload_names_hint():
+    """ชื่อไฟล์ที่หน้าเว็บแนบมาใน header — ใช้ระบุชื่อใน log กรณีพังก่อนอ่าน body ได้"""
+    from urllib.parse import unquote
+    raw = request.headers.get("X-Upload-Names") or ""
+    names = [n for n in unquote(raw).split("\n") if n.strip()]
+    return ", ".join(names)[:300] or None
+
+
 @flask_app.route("/api/files")
 @require_auth
 def api_files_list():
@@ -1530,26 +1650,40 @@ def api_files_list():
 @flask_app.route("/api/files/upload", methods=["POST"])
 @require_auth
 def api_files_upload():
-    saved, skipped = [], []
+    who, t0 = _req_who(), time.monotonic()
+    ms = lambda: int((time.monotonic() - t0) * 1000)
     try:
-        uploads = request.files.getlist("files")      # อ่าน body ตรงนี้ (พักไฟล์ลง UPLOAD_TMP_DIR)
-    except OSError as e:
-        return jsonify({"ok": False, "error": f"รับไฟล์ไม่สำเร็จ: {e.strerror or e}"}), 507
+        # อ่าน body ตรงนี้ = ช่วงที่ไฟล์วิ่งผ่านเน็ต (พักลง UPLOAD_TMP_DIR บน NVMe)
+        uploads = [f for f in request.files.getlist("files") if f and f.filename]
+    except Exception as e:
+        err = _file_err(e)
+        file_log("upload", _upload_names_hint(), False, err, size=request.content_length, ms=ms(), who=who)
+        code = (413 if isinstance(e, RequestEntityTooLarge) else 400 if isinstance(e, ClientDisconnected)
+                else 507 if isinstance(e, OSError) else 500)
+        return jsonify({"ok": False, "error": err}), code
+    recv_ms, n = ms(), len(uploads)
+    saved, skipped = [], []
     for f in uploads:                                 # รองรับหลายไฟล์
-        if not f or not f.filename:
-            continue
         p = _files_safe(f.filename)                   # เก็บชื่อเดิม (แค่ตัด path ทิ้ง)
         if not p:
             skipped.append(f.filename)
+            file_log("upload", f.filename, False, "ชื่อไฟล์ไม่ถูกต้อง", ms=ms(), who=who)
             continue
+        fname, existed, ts_save = os.path.basename(p), os.path.exists(p), time.monotonic()
         try:
             f.save(p)
-        except OSError as e:
+        except Exception as e:
             try: os.remove(p)                         # ไม่ทิ้งไฟล์ครึ่งๆ กลางๆ ไว้
             except OSError: pass
-            return jsonify({"ok": False, "saved": saved,
-                            "error": f"บันทึก {os.path.basename(p)} ไม่สำเร็จ: {e.strerror or e}"}), 507
-        saved.append(os.path.basename(p))
+            err = _file_err(e)
+            file_log("upload", fname, False, f"รับครบแล้วแต่บันทึกไม่สำเร็จ — {err}", ms=ms(), who=who)
+            return jsonify({"ok": False, "saved": saved, "error": f"บันทึก {fname} ไม่สำเร็จ: {err}"}), 507
+        save_ms = int((time.monotonic() - ts_save) * 1000)
+        saved.append(fname)
+        parts = [f"รับ {_fmt_ms(recv_ms)}", f"บันทึก {_fmt_ms(save_ms)}"]
+        if existed: parts.append("ทับไฟล์เดิม")
+        if n > 1:   parts.append(f"ส่งพร้อมกัน {n} ไฟล์")
+        file_log("upload", fname, True, size=os.path.getsize(p), ms=ms(), detail=" · ".join(parts), who=who)
     return jsonify({"ok": True, "saved": saved, "skipped": skipped})
 
 
@@ -1557,19 +1691,44 @@ def api_files_upload():
 @require_auth
 def api_files_download(name):
     p = _files_safe(name)
+    preview = request.args.get("pv") == "1"           # โหลดมาโชว์ในหน้า (lightbox/แท็บใหม่) — ไม่ใช่ดาวน์โหลด ไม่ลง log
     if not p or not os.path.isfile(p):
+        if not preview:
+            file_log("download", os.path.basename(name or ""), False, "ไม่พบไฟล์ (อาจถูกลบหรือเปลี่ยนชื่อไปแล้ว)")
         return jsonify({"error": "not found"}), 404
-    return send_from_directory(FILES_DIR, os.path.basename(p), as_attachment=True)
+    resp = send_from_directory(FILES_DIR, os.path.basename(p), as_attachment=not preview)   # ดู = inline เปิดในแท็บได้
+    if preview or request.method == "HEAD" or resp.status_code not in (200, 206):
+        return resp
+    who, t0, fname = _req_who(), time.monotonic(), os.path.basename(p)
+    expected, partial = resp.content_length, resp.status_code == 206
+
+    def _done(sent):
+        ok = expected is None or sent >= expected
+        err = None if ok else f"ยกเลิกหรือการเชื่อมต่อหลุดกลางทาง — ส่งได้ {_fmt_bytes(sent)} จาก {_fmt_bytes(expected)}"
+        file_log("download", fname, ok, err, size=sent, ms=int((time.monotonic() - t0) * 1000),
+                 detail="ดาวน์โหลดต่อจากที่ค้าง (Range)" if partial else None, who=who)
+
+    resp.response = _counting_iter(resp.response, _done)
+    return resp
 
 
 @flask_app.route("/api/files/delete", methods=["POST"])
 @require_auth
 def api_files_delete():
     data = request.get_json(silent=True) or {}
-    p = _files_safe(data.get("name"))
+    name = os.path.basename(data.get("name") or "")
+    p = _files_safe(name)
     if not p or not os.path.isfile(p):
+        file_log("delete", name, False, "ไม่พบไฟล์ (อาจถูกลบไปแล้ว)")
         return jsonify({"ok": False, "error": "not found"}), 404
-    os.remove(p)
+    size = os.path.getsize(p)
+    try:
+        os.remove(p)
+    except Exception as e:
+        err = _file_err(e)
+        file_log("delete", name, False, err, size=size)
+        return jsonify({"ok": False, "error": err}), 500
+    file_log("delete", name, True, size=size)
     return jsonify({"ok": True})
 
 
@@ -1593,16 +1752,41 @@ def api_files_view(name):
 @require_auth
 def api_files_rename():
     data = request.get_json(silent=True) or {}
-    src = _files_safe(data.get("old"))
-    dst = _files_safe(data.get("new"))
+    old, new = os.path.basename(data.get("old") or ""), os.path.basename(data.get("new") or "")
+    src, dst = _files_safe(old), _files_safe(new)
+    detail = f"จาก {old}"
+
+    def fail(err, code):
+        file_log("rename", new or old, False, err, detail=detail)
+        return jsonify({"ok": False, "error": err}), code
+
     if not src or not os.path.isfile(src):
-        return jsonify({"ok": False, "error": "ไม่พบไฟล์ต้นทาง"}), 404
+        return fail("ไม่พบไฟล์ต้นทาง", 404)
     if not dst:
-        return jsonify({"ok": False, "error": "ชื่อใหม่ไม่ถูกต้อง"}), 400
+        return fail("ชื่อใหม่ไม่ถูกต้อง", 400)
     if os.path.exists(dst):
-        return jsonify({"ok": False, "error": "มีไฟล์ชื่อนี้อยู่แล้ว"}), 409
-    os.rename(src, dst)
+        return fail("มีไฟล์ชื่อนี้อยู่แล้ว", 409)
+    try:
+        os.rename(src, dst)
+    except Exception as e:
+        return fail(_file_err(e), 500)
+    file_log("rename", new, True, size=os.path.getsize(dst), detail=detail)
     return jsonify({"ok": True})
+
+
+@flask_app.route("/api/files/log")
+@require_auth
+def api_files_log():
+    """ประวัติงานไฟล์ ล่าสุดก่อน — ?fail=1 เฉพาะที่ล้มเหลว · ?limit= (สูงสุด 1000)"""
+    try:
+        limit = max(1, min(int(request.args.get("limit", 200)), 1000))
+    except ValueError:
+        limit = 200
+    keys = ["id", "ts", "action", "name", "detail", "size", "duration_ms", "ip", "device", "ok", "error"]
+    where = " WHERE ok = 0" if request.args.get("fail") == "1" else ""
+    rows = query(f"SELECT {', '.join(keys)} FROM file_log{where} ORDER BY id DESC LIMIT ?", (limit,))
+    total, fails = query("SELECT COUNT(*), COALESCE(SUM(ok = 0), 0) FROM file_log")[0]
+    return jsonify({"log": [dict(zip(keys, r)) for r in rows], "total": total, "fails": fails})
 
 
 # ─── notes (เขียนโน้ต / แปะลิงก์) — sync ผ่าน Firestore, fallback ไฟล์ ───────────────

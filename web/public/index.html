@@ -1135,7 +1135,7 @@ h2.cc-title{margin:0;font-weight:inherit;line-height:inherit}   /* หัวก�
 .note-add:hover{box-shadow:0 4px 16px color-mix(in srgb,var(--accent) 38%,transparent)}
 .note-add svg{width:1.1em;height:1.1em}
 .notes-toolbar{display:flex;align-items:center;gap:10px;margin-top:14px;flex-wrap:wrap}
-.note-sort i.spin{animation:fspin .6s linear infinite}
+.note-sort i.spin,.note-sort svg.spin{animation:fspin .6s linear infinite}
 @keyframes fspin{to{transform:rotate(360deg)}}
 .notes-search{flex:1;min-width:180px;display:flex;align-items:center;gap:8px;
   background:var(--panel2);border:1px solid var(--border);border-radius:8px;padding:7px 11px}
@@ -1203,6 +1203,30 @@ h2.cc-title{margin:0;font-weight:inherit;line-height:inherit}   /* หัวก�
 .files-table th{font-size:.58rem;letter-spacing:1.5px;color:var(--dim);text-transform:uppercase;
   text-align:left;padding:7px 10px;border-bottom:1px solid var(--border)}
 .files-table th.num,.files-table td.num{text-align:right}
+/* ประวัติงานไฟล์ */
+.flog-card{margin-top:18px}
+.flog-list{display:flex;flex-direction:column;margin-top:10px;max-height:600px;overflow-y:auto}
+.flog-row{display:flex;gap:12px;padding:11px 6px;border-bottom:1px solid rgba(120,140,175,.12)}
+.flog-row:last-child{border-bottom:none}
+.flog-ico{flex-shrink:0;width:32px;height:32px;border-radius:9px;display:grid;place-items:center;
+  background:color-mix(in srgb,var(--info) 14%,transparent);color:var(--info)}
+.flog-ico svg{width:16px;height:16px}
+.flog-row.fail .flog-ico{background:color-mix(in srgb,var(--danger) 14%,transparent);color:var(--danger)}
+.flog-main{min-width:0;flex:1;display:flex;flex-direction:column;gap:3px}
+.flog-top{display:flex;align-items:center;gap:10px}
+.flog-name{flex:1;min-width:0;font-size:.74rem;font-weight:600;color:var(--text);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.flog-st{flex-shrink:0;display:inline-flex;align-items:center;gap:4px;font-size:.62rem;font-weight:700;
+  padding:2px 9px;border-radius:999px}
+.flog-st svg{width:12px;height:12px}
+.flog-row.ok .flog-st{color:var(--ok);background:color-mix(in srgb,var(--ok) 13%,transparent)}
+.flog-row.fail .flog-st{color:var(--danger);background:color-mix(in srgb,var(--danger) 13%,transparent)}
+.flog-meta{font-size:.66rem;color:var(--text);opacity:.85}
+.flog-err{display:flex;align-items:flex-start;gap:6px;font-size:.66rem;color:var(--danger);line-height:1.45}
+.flog-err svg{width:13px;height:13px;flex-shrink:0;margin-top:2px}
+.flog-detail{font-size:.62rem;color:var(--dim)}
+.flog-who{display:flex;align-items:center;gap:5px;font-size:.6rem;color:var(--dim)}
+.flog-who svg{width:12px;height:12px;flex-shrink:0}
 .files-table td{font-size:.7rem;color:var(--text);padding:8px 10px;border-bottom:1px solid rgba(120,140,175,.12);
   word-break:break-all}
 .files-table tbody tr:hover{background:rgba(51,153,255,.05)}
@@ -2106,6 +2130,16 @@ h2.cc-title{margin:0;font-weight:inherit;line-height:inherit}   /* หัวก�
         <tbody id="filesBody"><tr><td colspan="4" class="proc-empty">—</td></tr></tbody>
       </table>
     </div>
+    <!-- ประวัติงานไฟล์: ทำอะไร · ไฟล์ไหน · ใช้เวลา · ใคร · สำเร็จ/ล้มเหลวเพราะอะไร -->
+    <div class="chart-card flog-card">
+      <div class="cc-head"><h2 class="cc-title"><i data-lucide="history"></i>ประวัติการทำงาน</h2><span class="data-count" id="flogNote"></span></div>
+      <div class="notes-toolbar">
+        <button class="note-sort active" id="flogAll" onclick="flogFilter(false)"><i data-lucide="list"></i>ทั้งหมด</button>
+        <button class="note-sort" id="flogFail" onclick="flogFilter(true)"><i data-lucide="circle-x"></i>เฉพาะที่ล้มเหลว</button>
+        <button class="note-sort" id="flogRefresh" onclick="refreshFileLog()" title="รีเฟรชประวัติ"><i data-lucide="refresh-cw"></i>รีเฟรช</button>
+      </div>
+      <div id="flogList" class="flog-list"><div class="proc-empty">—</div></div>
+    </div>
   </div>
 
   <!-- Panel: Notes -->
@@ -2212,7 +2246,7 @@ h2.cc-title{margin:0;font-weight:inherit;line-height:inherit}   /* หัวก�
 </div>
 </div>
 
-<script src="app.js?v=20261211d"></script>
+<script src="app.js?v=20261216a"></script>
 <script>if (window.lucide) lucide.createIcons();</script>
 <script>
 /* ลงทะเบียน service worker — ติดตั้งเป็นแอปลง home screen + ใช้งานออฟไลน์บางส่วน */

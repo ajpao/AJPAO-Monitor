@@ -1586,6 +1586,7 @@ function setupFiles(){
     note.textContent='⚠ LAN only';
     dz.style.opacity='.5'; dz.style.pointerEvents='none';
     document.getElementById('filesBody').innerHTML='<tr><td colspan="4" class="proc-empty">รับ-ส่งไฟล์ได้เฉพาะตอนเปิดใน LAN</td></tr>';
+    const fl=document.getElementById('flogList'); if(fl) fl.innerHTML='<div class="proc-empty">ดูประวัติได้เฉพาะตอนเปิดใน LAN</div>';
     return;
   }
   if(!filesInit){ filesInit=true; bindDropzone(); }
@@ -1653,6 +1654,8 @@ async function uploadFiles(fileList){
   pct.textContent='0%'; meta.textContent='';
   const xhr=new XMLHttpRequest();
   xhr.open('POST','/api/files/upload');
+  // แนบชื่อไฟล์ไว้ใน header ด้วย — ถ้าพังก่อน Pi อ่าน body ได้ ประวัติจะยังบอกได้ว่าไฟล์ไหน
+  xhr.setRequestHeader('X-Upload-Names', encodeURIComponent(plan.map(p=>p.name).join('\n')));
   xhr.upload.onprogress=e=>{ if(e.lengthComputable){
     const p=e.loaded/e.total*100;
     fill.style.width=p+'%';
@@ -1672,10 +1675,86 @@ async function uploadFiles(fileList){
 async function loadFiles(){
   try{ renderFiles(await fetch('/api/files',{cache:'no-store'}).then(r=>r.json())); }
   catch(e){ document.getElementById('filesBody').innerHTML='<tr><td colspan="4" class="proc-empty">โหลดรายการไม่สำเร็จ</td></tr>'; }
+  loadFileLog();   // ทุกครั้งที่รายการไฟล์เปลี่ยน (อัป/ลบ/เปลี่ยนชื่อ) ประวัติก็อัปเดตตาม
 }
 
+// ─── ประวัติงานไฟล์: ทำอะไร · ไฟล์ไหน · ใช้เวลา · ใคร · สำเร็จ/ล้มเหลวเพราะอะไร ───
+let flogOnlyFail=false, flogLast='';
+const FLOG_ACT={ upload:['upload','อัปโหลด'], download:['download','ดาวน์โหลด'], delete:['trash-2','ลบ'], rename:['pencil','เปลี่ยนชื่อ'] };
+
+function fmtDurMs(ms){
+  const s=ms/1000;
+  if(s<60) return s.toFixed(1)+' วิ';
+  const m=Math.floor(s/60), r=Math.floor(s%60);
+  return m<60 ? `${m} นาที ${r} วิ` : `${Math.floor(m/60)} ชม. ${m%60} นาที`;
+}
+function fmtLogTs(ts){            // 'YYYY-MM-DD HH:MM:SS' → 'วันนี้ 15:27:06' / 'เมื่อวาน …' / '14/12 …'
+  const [d,t]=(ts||'').split(' '); if(!d) return '';
+  const ymd=x=>`${x.getFullYear()}-${pad(x.getMonth()+1)}-${pad(x.getDate())}`;
+  const now=new Date();
+  const day = d===ymd(now) ? 'วันนี้' : d===ymd(new Date(now-864e5)) ? 'เมื่อวาน'
+            : d.slice(8,10)+'/'+d.slice(5,7)+(d.slice(0,4)==String(now.getFullYear())?'':'/'+d.slice(2,4));
+  return day+' '+t;
+}
+
+function renderFileLog(d){
+  const list=document.getElementById('flogList'); if(!list) return;
+  const key=JSON.stringify([flogOnlyFail,d]);
+  if(key===flogLast) return;       // ไม่มีอะไรเปลี่ยน ไม่ต้องวาดใหม่ (กันกระพริบตอนรีเฟรชอัตโนมัติ)
+  flogLast=key;
+  document.getElementById('flogNote').textContent = d.total ? `${d.total} รายการ`+(d.fails?` · ล้มเหลว ${d.fails}`:'') : '';
+  document.getElementById('flogFail').innerHTML='<i data-lucide="circle-x"></i>เฉพาะที่ล้มเหลว'+(d.fails?` (${d.fails})`:'');
+  const rows=d.log||[];
+  if(!rows.length){
+    list.innerHTML=`<div class="proc-empty">${flogOnlyFail?'ไม่มีรายการที่ล้มเหลว':'ยังไม่มีประวัติ — อัปโหลด / ดาวน์โหลด / ลบ / เปลี่ยนชื่อไฟล์ แล้วจะขึ้นที่นี่'}</div>`;
+    if(window.lucide) lucide.createIcons(); return;
+  }
+  list.innerHTML=rows.map(r=>{
+    const [ico,label]=FLOG_ACT[r.action]||['file',r.action];
+    const meta=[label];
+    if(r.size) meta.push(fmtFileSize(r.size));
+    if(r.duration_ms!=null && (r.action==='upload'||r.action==='download')){
+      let s='ใช้เวลา '+fmtDurMs(r.duration_ms);
+      if(r.ok && r.size>1048576 && r.duration_ms>500) s+=` (${fmtFileSize(Math.round(r.size/(r.duration_ms/1000)))}/s)`;
+      meta.push(s);
+    }
+    const who=[r.device,r.ip].filter(Boolean).join(' · ')||'—';
+    return `<div class="flog-row ${r.ok?'ok':'fail'}">
+      <div class="flog-ico"><i data-lucide="${ico}"></i></div>
+      <div class="flog-main">
+        <div class="flog-top"><span class="flog-name" title="${agEsc(r.name||'')}">${agEsc(r.name||'(ไม่ทราบชื่อไฟล์)')}</span>
+          <span class="flog-st">${r.ok?'<i data-lucide="check"></i>สำเร็จ':'<i data-lucide="x"></i>ล้มเหลว'}</span></div>
+        <div class="flog-meta">${agEsc(meta.join(' · '))}</div>
+        ${r.ok?'':`<div class="flog-err"><i data-lucide="triangle-alert"></i><span>${agEsc(r.error||'ไม่ทราบสาเหตุ')}</span></div>`}
+        ${r.detail?`<div class="flog-detail">${agEsc(r.detail)}</div>`:''}
+        <div class="flog-who"><i data-lucide="monitor-smartphone"></i>${agEsc(who)} · ${fmtLogTs(r.ts)}</div>
+      </div></div>`;
+  }).join('');
+  if(window.lucide) lucide.createIcons();
+}
+
+async function loadFileLog(){
+  if(MODE!=='local') return;
+  try{ renderFileLog(await fetch('/api/files/log?limit=200'+(flogOnlyFail?'&fail=1':''),{cache:'no-store'}).then(r=>r.json())); }
+  catch(e){ flogLast=''; const l=document.getElementById('flogList'); if(l) l.innerHTML='<div class="proc-empty">โหลดประวัติไม่สำเร็จ</div>'; }
+}
+function flogFilter(fail){
+  flogOnlyFail=fail;
+  document.getElementById('flogAll').classList.toggle('active',!fail);
+  document.getElementById('flogFail').classList.toggle('active',fail);
+  loadFileLog();
+}
+async function refreshFileLog(){
+  const ic=document.getElementById('flogRefresh')?.querySelector('svg,i');
+  if(ic) ic.classList.add('spin');
+  flogLast=''; await loadFileLog();
+  setTimeout(()=>{ if(ic) ic.classList.remove('spin'); },400);
+}
+// ดาวน์โหลดจะลงประวัติตอนส่งจบ (เกิดทีหลัง) — รีเฟรชเองทุก 10 วิ เฉพาะตอนเปิดแท็บ FILES อยู่
+setInterval(()=>{ if(typeof currentPanel!=='undefined' && currentPanel==='files' && MODE==='local' && !document.hidden) loadFileLog(); },10000);
+
 async function refreshFiles(){
-  const ic=document.getElementById('filesRefresh')?.querySelector('i');
+  const ic=document.getElementById('filesRefresh')?.querySelector('svg,i');
   if(ic) ic.classList.add('spin');
   await loadFiles();
   setTimeout(()=>{ if(ic) ic.classList.remove('spin'); }, 400);
@@ -1820,7 +1899,7 @@ function lbxRender(){
   document.getElementById('lbxSize').textContent=f.size?fmtFileSize(f.size):'';
   const wrap=document.getElementById('lbxImgWrap');
   wrap.classList.remove('drag');
-  wrap.innerHTML='<img src="/api/files/download/'+enc+'" alt="" draggable="false">'
+  wrap.innerHTML='<img src="/api/files/download/'+enc+'?pv=1" alt="" draggable="false">'   // pv=1 = ดูในหน้า ไม่นับเป็นดาวน์โหลด
     +'<span class="lbx-spin" id="lbxSpin"><i data-lucide="loader-2"></i></span>';
   const img=wrap.querySelector('img');
   img.addEventListener('load',()=>{
@@ -1913,7 +1992,7 @@ function lbxToggleFs(){ const lbx=document.getElementById('imgLbx');
   document.getElementById('lbxZoomIn').addEventListener('click',lbxZoomIn);
   document.getElementById('lbxZoomOut').addEventListener('click',lbxZoomOut);
   document.getElementById('lbxDl').addEventListener('click',()=>{ const f=_lbx.list[_lbx.idx]; if(f) downloadFile(encodeURIComponent(f.name)); });
-  document.getElementById('lbxOpen').addEventListener('click',()=>{ const f=_lbx.list[_lbx.idx]; if(f) window.open('/api/files/download/'+encodeURIComponent(f.name),'_blank'); });
+  document.getElementById('lbxOpen').addEventListener('click',()=>{ const f=_lbx.list[_lbx.idx]; if(f) window.open('/api/files/download/'+encodeURIComponent(f.name)+'?pv=1','_blank'); });
   document.getElementById('lbxFs').addEventListener('click',lbxToggleFs);
   // คลิกพื้นที่ว่าง (ไม่โดนตัวรูป) เพื่อปิด
   stage.addEventListener('click',e=>{ if((e.target===stage||e.target===wrap)&&!_lbx.drag&&_lbx.zoom===1) closeLightbox(); });
