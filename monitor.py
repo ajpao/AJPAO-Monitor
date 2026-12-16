@@ -26,6 +26,7 @@ import socket
 import platform
 import sqlite3
 import subprocess
+import tempfile
 import threading
 from datetime import datetime, timedelta
 
@@ -69,6 +70,12 @@ EXEC_TIMEOUT       = int(os.getenv("EXEC_TIMEOUT", "30"))         # web terminal
 FILES_DIR          = os.getenv("FILES_DIR", os.path.join(BASE_DIR, "files"))   # โฟลเดอร์ปลายทาง
 FILES_MAX_MB       = int(os.getenv("FILES_MAX_MB", "51200"))      # ขนาดอัปโหลดสูงสุดต่อ request (MB) — default 50GB
 os.makedirs(FILES_DIR, exist_ok=True)
+# ที่พักไฟล์ระหว่างอัปโหลด — Werkzeug เขียนไฟล์ที่อัปลง temp ก่อนเรียก save()
+# /tmp บน Pi เป็น tmpfs (RAM ~2GB) → ไฟล์ใหญ่กว่านั้นพังด้วย Errno 28 (เคส ISO 12GB, 16 ธ.ค. 2026)
+# จึงย้ายไปไว้บนดิสก์เดียวกับปลายทาง (ไฟล์ temp เป็น anonymous ถูกลบเองแม้ process ตาย)
+UPLOAD_TMP_DIR     = os.getenv("UPLOAD_TMP_DIR", os.path.join(BASE_DIR, ".upload_tmp"))
+os.makedirs(UPLOAD_TMP_DIR, exist_ok=True)
+tempfile.tempdir   = UPLOAD_TMP_DIR
 
 NOTES_FILE         = os.path.join(BASE_DIR, "notes.json")         # fallback ถ้าไม่มี Firestore
 
@@ -755,6 +762,12 @@ def backfill_unsynced():
 
 # ─── telegram ───────────────────────────────────────────────────────────────────
 
+def _redact(e):
+    """ข้อความ error ของ requests มี URL เต็มเส้น (…/bot<TOKEN>/…) — ปิด token ก่อน print ลง journal"""
+    s = str(e)
+    return s.replace(BOT_TOKEN, "<BOT_TOKEN>") if BOT_TOKEN else s
+
+
 def send_message(chat_id, text):
     if not BOT_TOKEN:
         return
@@ -764,7 +777,7 @@ def send_message(chat_id, text):
             json={"chat_id": chat_id, "text": text, "parse_mode": "HTML"}, timeout=10,
         )
     except Exception as e:
-        print(f"[telegram] send_message ล้มเหลว: {e}")
+        print(f"[telegram] send_message ล้มเหลว: {_redact(e)}")
 
 
 def send_photo(chat_id, buf, caption):
@@ -777,7 +790,7 @@ def send_photo(chat_id, buf, caption):
             files={"photo": ("graph.png", buf, "image/png")}, timeout=30,
         )
     except Exception as e:
-        print(f"[telegram] send_photo ล้มเหลว: {e}")
+        print(f"[telegram] send_photo ล้มเหลว: {_redact(e)}")
 
 
 def broadcast(text):
@@ -1518,14 +1531,24 @@ def api_files_list():
 @require_auth
 def api_files_upload():
     saved, skipped = [], []
-    for f in request.files.getlist("files"):          # รองรับหลายไฟล์
+    try:
+        uploads = request.files.getlist("files")      # อ่าน body ตรงนี้ (พักไฟล์ลง UPLOAD_TMP_DIR)
+    except OSError as e:
+        return jsonify({"ok": False, "error": f"รับไฟล์ไม่สำเร็จ: {e.strerror or e}"}), 507
+    for f in uploads:                                 # รองรับหลายไฟล์
         if not f or not f.filename:
             continue
         p = _files_safe(f.filename)                   # เก็บชื่อเดิม (แค่ตัด path ทิ้ง)
         if not p:
             skipped.append(f.filename)
             continue
-        f.save(p)
+        try:
+            f.save(p)
+        except OSError as e:
+            try: os.remove(p)                         # ไม่ทิ้งไฟล์ครึ่งๆ กลางๆ ไว้
+            except OSError: pass
+            return jsonify({"ok": False, "saved": saved,
+                            "error": f"บันทึก {os.path.basename(p)} ไม่สำเร็จ: {e.strerror or e}"}), 507
         saved.append(os.path.basename(p))
     return jsonify({"ok": True, "saved": saved, "skipped": skipped})
 
@@ -2361,7 +2384,7 @@ def bot_loop():
                 if handler:
                     handler(cid)
         except Exception as e:
-            print(f"[bot] error: {e}")
+            print(f"[bot] error: {_redact(e)}")
             time.sleep(5)
 
 

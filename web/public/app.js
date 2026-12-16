@@ -1659,8 +1659,12 @@ async function uploadFiles(fileList){
     pct.textContent=p.toFixed(0)+'%';
     meta.textContent=fmtFileSize(e.loaded)+' / '+fmtFileSize(e.total);
   } };
+  // ส่งครบแล้วแต่ Pi ยังเขียนไฟล์ลงดิสก์อยู่ (ไฟล์ใหญ่หลาย GB ใช้เวลาพักหนึ่ง) — บอกไว้ไม่ให้ดูเหมือนค้าง
+  xhr.upload.onload=()=>{ pct.textContent='100%'; meta.textContent='ส่งครบแล้ว · กำลังบันทึกบน Pi…'; };
   xhr.onload=()=>{ fill.style.width='100%'; pct.textContent='100%'; setTimeout(()=>bar.style.display='none',700);
-    if(xhr.status===200){ loadFiles(); toast('อัปโหลดสำเร็จ','ok'); } else toast('อัปโหลดไม่สำเร็จ ('+xhr.status+')','error'); };
+    if(xhr.status===200){ loadFiles(); toast('อัปโหลดสำเร็จ','ok'); return; }
+    let msg=''; try{ msg=JSON.parse(xhr.responseText).error||''; }catch(e){}
+    toast('อัปโหลดไม่สำเร็จ'+(msg?' — '+msg:' ('+xhr.status+')'),'error'); loadFiles(); };
   xhr.onerror=()=>{ bar.style.display='none'; toast('อัปโหลดไม่สำเร็จ — เชื่อมต่อไม่ได้','error'); };
   xhr.send(fd);
 }

@@ -7,6 +7,7 @@ key.pem
 
 # ─── ไฟล์ที่อัปโหลดผ่าน DropZone ───
 files/
+.upload_tmp/
 
 # ─── notes / settings (fallback local store) ───
 notes.json
