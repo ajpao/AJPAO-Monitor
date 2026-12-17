@@ -1680,7 +1680,8 @@ async function loadFiles(){
 
 // ─── ประวัติงานไฟล์: ทำอะไร · ไฟล์ไหน · ใช้เวลา · ใคร · สำเร็จ/ล้มเหลวเพราะอะไร ───
 let flogOnlyFail=false, flogLast='';
-const FLOG_ACT={ upload:['upload','อัปโหลด'], download:['download','ดาวน์โหลด'], delete:['trash-2','ลบ'], rename:['pencil','เปลี่ยนชื่อ'] };
+const FLOG_ACT={ upload:['upload','อัปโหลด'], download:['download','ดาวน์โหลด'], delete:['trash-2','ลบ'], rename:['pencil','เปลี่ยนชื่อ'], clear:['eraser','ล้างประวัติ'] };
+let flogCounts={total:0,fails:0};
 
 function fmtDurMs(ms){
   const s=ms/1000;
@@ -1702,6 +1703,9 @@ function renderFileLog(d){
   const key=JSON.stringify([flogOnlyFail,d]);
   if(key===flogLast) return;       // ไม่มีอะไรเปลี่ยน ไม่ต้องวาดใหม่ (กันกระพริบตอนรีเฟรชอัตโนมัติ)
   flogLast=key;
+  flogCounts={total:d.total||0, fails:d.fails||0};
+  document.getElementById('flogClearAll').disabled=!flogCounts.total;
+  document.getElementById('flogClearFail').disabled=!flogCounts.fails;
   document.getElementById('flogNote').textContent = d.total ? `${d.total} รายการ`+(d.fails?` · ล้มเหลว ${d.fails}`:'') : '';
   document.getElementById('flogFail').innerHTML='<i data-lucide="circle-x"></i>เฉพาะที่ล้มเหลว'+(d.fails?` (${d.fails})`:'');
   const rows=d.log||[];
@@ -1719,11 +1723,12 @@ function renderFileLog(d){
       meta.push(s);
     }
     const who=[r.device,r.ip].filter(Boolean).join(' · ')||'—';
-    return `<div class="flog-row ${r.ok?'ok':'fail'}">
+    const cls=r.action==='clear'?'info':(r.ok?'ok':'fail');
+    return `<div class="flog-row ${cls}">
       <div class="flog-ico"><i data-lucide="${ico}"></i></div>
       <div class="flog-main">
         <div class="flog-top"><span class="flog-name" title="${agEsc(r.name||'')}">${agEsc(r.name||'(ไม่ทราบชื่อไฟล์)')}</span>
-          <span class="flog-st">${r.ok?'<i data-lucide="check"></i>สำเร็จ':'<i data-lucide="x"></i>ล้มเหลว'}</span></div>
+          <span class="flog-st">${r.action==='clear'?'<i data-lucide="info"></i>บันทึกระบบ':r.ok?'<i data-lucide="check"></i>สำเร็จ':'<i data-lucide="x"></i>ล้มเหลว'}</span></div>
         <div class="flog-meta">${agEsc(meta.join(' · '))}</div>
         ${r.ok?'':`<div class="flog-err"><i data-lucide="triangle-alert"></i><span>${agEsc(r.error||'ไม่ทราบสาเหตุ')}</span></div>`}
         ${r.detail?`<div class="flog-detail">${agEsc(r.detail)}</div>`:''}
@@ -1743,6 +1748,21 @@ function flogFilter(fail){
   document.getElementById('flogAll').classList.toggle('active',!fail);
   document.getElementById('flogFail').classList.toggle('active',fail);
   loadFileLog();
+}
+async function clearFileLog(mode){
+  const all=mode==='all', n=all?flogCounts.total:flogCounts.fails;
+  if(!n) return;
+  if(!(await showConfirm({title:all?'ล้างประวัติทั้งหมด?':'ล้างรายการที่ล้มเหลว?', icon:'🗑️', wide:true,
+    msg: all ? `ประวัติการทำงานทั้งหมด <b>${n} รายการ</b> จะถูกลบถาวร กู้คืนไม่ได้`
+             : `รายการที่ล้มเหลว <b>${n} รายการ</b> จะถูกลบถาวร กู้คืนไม่ได้<br>(รายการที่สำเร็จยังเก็บไว้เหมือนเดิม)`,
+    confirmText: all?'ล้างทั้งหมด':'ล้างที่ล้มเหลว', danger:true}))) return;
+  try{
+    const d=await fetch('/api/files/log/clear',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({mode})}).then(r=>r.json());
+    if(!d.ok) throw new Error(d.error||'');
+    toast(`ล้างประวัติแล้ว ${d.deleted} รายการ`,'ok');
+    if(!all && flogOnlyFail) flogFilter(false); else { flogLast=''; loadFileLog(); }
+  }catch(e){ toast('ล้างประวัติไม่สำเร็จ'+(e.message?' — '+e.message:''),'error'); }
 }
 async function refreshFileLog(){
   const ic=document.getElementById('flogRefresh')?.querySelector('svg,i');

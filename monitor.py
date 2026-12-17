@@ -1789,6 +1789,26 @@ def api_files_log():
     return jsonify({"log": [dict(zip(keys, r)) for r in rows], "total": total, "fails": fails})
 
 
+@flask_app.route("/api/files/log/clear", methods=["POST"])
+@require_auth
+def api_files_log_clear():
+    """ล้างประวัติ — mode: all = ทั้งหมด · fail = เฉพาะที่ล้มเหลว
+    แล้วบันทึกการล้างเองไว้ 1 รายการ (ให้รู้ว่าใครล้าง เมื่อไหร่ กี่รายการ)"""
+    mode = (request.get_json(silent=True) or {}).get("mode")
+    if mode not in ("all", "fail"):
+        return jsonify({"ok": False, "error": "mode ต้องเป็น all หรือ fail"}), 400
+    try:
+        con = sqlite3.connect(DB_PATH, timeout=10)
+        n = con.execute("DELETE FROM file_log" + (" WHERE ok = 0" if mode == "fail" else "")).rowcount
+        con.commit()
+        con.close()
+    except Exception as e:
+        return jsonify({"ok": False, "error": f"ล้างไม่สำเร็จ: {e}"}), 500
+    file_log("clear", "ล้างประวัติทั้งหมด" if mode == "all" else "ล้างเฉพาะรายการที่ล้มเหลว", True,
+             detail=f"ลบ {n} รายการ")
+    return jsonify({"ok": True, "deleted": n})
+
+
 # ─── notes (เขียนโน้ต / แปะลิงก์) — sync ผ่าน Firestore, fallback ไฟล์ ───────────────
 
 def _notes_local_load():
