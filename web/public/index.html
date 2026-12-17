@@ -2246,8 +2246,37 @@ h2.cc-title{margin:0;font-weight:inherit;line-height:inherit}   /* หัวก�
 </div>
 </div>
 
+<script src="ptr.js?v=20261217a"></script>
 <script src="app.js?v=20261216a"></script>
 <script>if (window.lucide) lucide.createIcons();</script>
+<script>
+/* ดึงลงเพื่อรีเฟรช (มือถือ / แอปบนหน้าจอ iPhone) — 17 ธ.ค. 2026
+ * app.js ?v= เปลี่ยน (deploy ใหม่) = โหลดหน้าใหม่ · ไม่เปลี่ยน = โหลดข้อมูลการ์ดสถานะ + แผงที่เปิดอยู่ใหม่
+ * แผง Terminal ไม่ให้ดึง (เลื่อนดู output) · สีตามธีมที่เลือกในตั้งค่า */
+if (window.initPullToRefresh) initPullToRefresh({
+  theme: { accent:'var(--accent)', onAccent:'var(--bg)', soft:'color-mix(in srgb,var(--accent) 18%,transparent)',
+           bg:'var(--panel)', text:'var(--text)', border:'var(--border)', shadow:'0 8px 24px rgba(0,0,0,.35)' },
+  canStart: () => !!MODE && currentPanel !== 'terminal',
+  onRefresh: async () => {
+    if (await ptrCheckNewScript('app.js').catch(() => false)) return ptrReloadSafely();
+    const jobs = [loadCompare(), loadDash24(), loadAlertCfg()];
+    if (MODE === 'local') {
+      jobs.push(fetch('/api/status').then(r => r.json()).then(d => { updateCards(d); updateAdguard(d.adguard); }), pollAircon());
+    }
+    const p = currentPanel;
+    if (p === 'system') jobs.push(loadUsageCompare(), loadDatePanel('system'));
+    else if (p === 'monthly') jobs.push(loadMonthlyCompare(), loadMonthly());
+    else if (p === 'temp') jobs.push(loadDatePanel('temp'));
+    else if (p === 'history') jobs.push(loadHistory(histRange), loadDatePanel('temp'));
+    else if (p === 'device') jobs.push(loadBlackbox(), loadDevice(), loadServices(), loadReboots());
+    else if (p === 'files') jobs.push(refreshFiles());
+    const res = await Promise.allSettled(jobs);
+    const failed = res.filter(r => r.status === 'rejected').length;
+    const t = new Date().toLocaleTimeString('th-TH');
+    return failed ? { warn: `อัปเดตแล้ว แต่โหลดไม่สำเร็จ ${failed} ส่วน` } : `อัปเดตแล้ว ${t}`;
+  },
+});
+</script>
 <script>
 /* ลงทะเบียน service worker — ติดตั้งเป็นแอปลง home screen + ใช้งานออฟไลน์บางส่วน */
 if ('serviceWorker' in navigator) {
