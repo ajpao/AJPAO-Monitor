@@ -2,42 +2,69 @@ rules_version = '2';
 
 // AJPAO-Monitor — Firestore security rules
 //
-//   readings / status : อ่านได้เฉพาะผู้ที่ login (cloud dashboard บังคับ login)
-//                       client เขียนไม่ได้ (ตัว Pi เขียนผ่าน Admin SDK = bypass rules)
-//   commands          : client อ่านไม่ได้; เขียนได้เฉพาะผู้ที่ login (reboot/shutdown/adguard)
+// ล็อกอิน cloud ด้วย PIN 6 หลัก (18 ธ.ค. 2026 — แทน Google sign-in)
+//   Pi เป็นผู้ตรวจ PIN แล้วออก custom token ของผู้ใช้ "owner" ที่มี claim mon=true (ดู cloud_pin.py)
+//   ข้อมูลทุกอย่างเปิดให้เฉพาะ owner() — บัญชีที่ login อย่างอื่น (anonymous / Google เดิม) เข้าไม่ได้
+//   ห้ามเปลี่ยนกลับเป็นเช็คแค่ request.auth != null: เปิด Anonymous Auth ไว้ = ใครก็มี auth
 //
-// ต้องการจำกัดเฉพาะอีเมลตัวเอง: แก้เงื่อนไขเป็น
-//   if request.auth != null && request.auth.token.email in ['you@gmail.com'];
+//   readings / status / events : owner อ่านได้; client เขียนไม่ได้ (Pi เขียนผ่าน Admin SDK = bypass rules)
+//   commands                   : owner เขียนได้เฉพาะ reboot/shutdown/adguard; client อ่านไม่ได้
+//   notes / settings           : owner อ่าน/เขียน
+//   pinLogin/{uid}             : บัญชี anonymous สร้างคำขอของตัวเองได้ครั้งเดียว ห้ามอ่าน/แก้/ลบ
+//   pinResult/{uid}            : เจ้าของคำขอ get ผลของตัวเองได้ ห้าม list/เขียน
+//   อื่น ๆ (เช่น boots)          : ปิดหมด
 
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    function owner() {
+      return request.auth != null
+        && request.auth.uid == 'owner'
+        && request.auth.token.mon == true;
+    }
+
     match /readings/{doc} {
-      allow read:  if request.auth != null;
+      allow read:  if owner();
       allow write: if false;
     }
 
     match /status/{doc} {
-      allow read:  if request.auth != null;
+      allow read:  if owner();
       allow write: if false;
     }
 
     match /events/{doc} {
-      allow read:  if request.auth != null;
+      allow read:  if owner();
       allow write: if false;
     }
 
     match /commands/{doc} {
       allow read:  if false;
-      allow write: if request.auth != null;
+      allow write: if owner() && doc in ['reboot', 'shutdown', 'adguard'];
     }
 
     match /notes/{doc} {
-      allow read, write: if request.auth != null;
+      allow read, write: if owner();
     }
 
     match /settings/{doc} {
-      allow read, write: if request.auth != null;
+      allow read, write: if owner();
+    }
+
+    match /pinLogin/{uid} {
+      allow create: if request.auth != null
+        && request.auth.uid == uid
+        && request.auth.token.firebase.sign_in_provider == 'anonymous'
+        && request.resource.data.keys().hasOnly(['pin', 'ts'])
+        && request.resource.data.pin is string
+        && request.resource.data.pin.matches('^[0-9]{6}$')
+        && request.resource.data.ts == request.time;
+      allow read, update, delete: if false;
+    }
+
+    match /pinResult/{uid} {
+      allow get:   if request.auth != null && request.auth.uid == uid;
+      allow list, write: if false;
     }
   }
 }

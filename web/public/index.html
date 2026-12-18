@@ -1325,6 +1325,15 @@ h2.cc-title{margin:0;font-weight:inherit;line-height:inherit}   /* หัวก�
 .pin-pad,.pin-key{touch-action:manipulation;-webkit-touch-callout:none}
 .pin-key.pin-fn{font-size:1rem;color:var(--dim)}
 .pin-key.pin-fn svg{width:1.2em;height:1.2em}
+/* PIN 6 หลัก (cloud) — input จริงซ้อนใต้จุด: แตะที่จุดแล้วคีย์บอร์ดตัวเลขขึ้น (inputmode=numeric) */
+.cloud-pin-field{position:relative;margin:4px auto 0;max-width:260px}
+.cloud-pin-input{position:absolute;inset:0;width:100%;height:100%;opacity:0;border:0;padding:0;
+  font-size:16px;color:transparent;background:transparent;caret-color:transparent;cursor:pointer}
+.cloud-pin-dots{gap:14px;padding:16px 10px;margin:0;border:1px solid var(--border);border-radius:12px;
+  background:var(--panel2);cursor:pointer;transition:.15s}
+.cloud-pin-field:focus-within .cloud-pin-dots{border-color:var(--accent);box-shadow:0 0 0 2px rgba(255,107,0,.15)}
+.cloud-pin-status{min-height:18px;margin-top:10px;font-size:.75rem;color:var(--dim)}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);border:0}
 
 /* device tab */
 .info-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
@@ -1424,14 +1433,27 @@ h2.cc-title{margin:0;font-weight:inherit;line-height:inherit}   /* หัวก�
   </div>
 </div>
 
-<!-- Login Gate (Cloud — Google) -->
+<!-- Login Gate (Cloud — PIN 6 หลัก, Pi เป็นผู้ตรวจ) -->
 <div class="login-gate" id="cloudGate">
   <div class="login-box">
     <div class="login-logo"><i data-lucide="shield-check"></i></div>
     <div class="login-brand"><span class="brand-mono">RPi</span> <span class="brand-sub">AJPAO-Monitor</span></div>
-    <div class="login-sub">เข้าสู่ระบบด้วย Google เพื่อดู Dashboard (Cloud)</div>
-    <button class="login-btn" id="cloudLoginBtn" onclick="doGoogleLogin()">เข้าสู่ระบบด้วย Google</button>
-    <div class="login-err" id="cloudErr"></div>
+    <div class="login-sub">ใส่ PIN 6 หลักเพื่อดู Dashboard (Cloud)</div>
+    <form id="cloudPinForm" class="cloud-pin-form" autocomplete="off">
+      <label for="cloudPin" class="sr-only">PIN 6 หลัก</label>
+      <div class="cloud-pin-field">
+        <input id="cloudPin" class="cloud-pin-input" type="password" inputmode="numeric" pattern="[0-9]*"
+               maxlength="6" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+               enterkeyhint="go" aria-describedby="cloudErr cloudPinStatus">
+        <div class="pin-dots cloud-pin-dots" id="cloudPinDots" aria-hidden="true">
+          <span class="pin-dot"></span><span class="pin-dot"></span><span class="pin-dot"></span>
+          <span class="pin-dot"></span><span class="pin-dot"></span><span class="pin-dot"></span>
+        </div>
+      </div>
+      <div class="login-err" id="cloudErr" role="alert"></div>
+      <button type="submit" class="login-btn" id="cloudPinBtn" disabled>เข้าสู่ระบบ</button>
+      <div class="cloud-pin-status" id="cloudPinStatus" aria-live="polite"></div>
+    </form>
   </div>
 </div>
 
@@ -2255,7 +2277,7 @@ h2.cc-title{margin:0;font-weight:inherit;line-height:inherit}   /* หัวก�
 </div>
 
 <script src="ptr.js?v=20261217a"></script>
-<script src="app.js?v=20261216b"></script>
+<script src="app.js?v=20261218b"></script>
 <script>if (window.lucide) lucide.createIcons();</script>
 <script>
 /* ดึงลงเพื่อรีเฟรช (มือถือ / แอปบนหน้าจอ iPhone) — 17 ธ.ค. 2026

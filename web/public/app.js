@@ -2503,7 +2503,7 @@ function renderAgTops(ag){
   renderAgTop('agTopClients', ag.top_clients, 'client');
 }
 
-// เปิด/ปิด protection — LAN ยิง API ตรง / Cloud เขียน command doc (ต้อง login Google)
+// เปิด/ปิด protection — LAN ยิง API ตรง / Cloud เขียน command doc (ต้องล็อกอิน PIN แล้ว)
 async function agControl(enabled, duration){
   if(MODE==='local'){
     try{
@@ -2515,12 +2515,11 @@ async function agControl(enabled, duration){
     }catch(e){ toast('error: '+(e?.message||e),'error'); }
   } else {
     try{
-      let user=auth.currentUser;
-      if(!user){ const c=await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()); user=c.user; }
+      const user=requireCloudUser();
       await db.collection('commands').doc('adguard').set({
         enabled, duration:duration||0,
         requested_at:firebase.firestore.FieldValue.serverTimestamp(),
-        requested_by:user.email||user.uid, handled:false,
+        requested_by:'cloud (PIN)', handled:false,
       });
       toast('ส่งคำสั่งแล้ว — Pi จะอัปเดตภายใน ~15 วินาที','info');
     }catch(e){ toast('error: '+(e?.message||e),'error'); }
@@ -2634,14 +2633,10 @@ async function doPower(){
     if(MODE==='local'){
       await fetch('/api/'+action,{method:'POST'});
     } else {
-      let user = auth.currentUser;
-      if(!user){
-        const cred = await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());
-        user = cred.user;
-      }
+      requireCloudUser();
       await db.collection('commands').doc(action).set({
         requested_at: firebase.firestore.FieldValue.serverTimestamp(),
-        requested_by: user.email||user.uid, handled:false,
+        requested_by: 'cloud (PIN)', handled:false,
       });
     }
   } catch(e){
@@ -2771,13 +2766,111 @@ async function revokeOthers(){
   try{ await fetch('/api/sessions/revoke',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({all:true})}); loadSessions(); toast('ออกจากระบบอุปกรณ์อื่นแล้ว','ok'); }catch(e){}
 }
 
-// ─── login gate (Cloud — Google sign-in) ─────────────────────────────────────────
+// ─── login gate (Cloud — PIN 6 หลัก, Pi เป็นผู้ตรวจ) ───────────────────────────────
+// 1) signInAnonymously  2) เขียน pinLogin/{anon uid} = {pin, ts}
+// 3) Pi ตรวจ PIN แล้วตอบที่ pinResult/{anon uid}  4) PIN ถูก → signInWithCustomToken (owner, claim mon)
+// หน้าเว็บไม่รู้ PIN จริง/ไม่ตรวจ PIN เอง และไม่ได้สิทธิ์อะไรจนกว่า Pi จะออก token ให้ (ดู cloud_pin.py + firestore.rules)
 
-function showCloudLogin(){ document.getElementById('cloudGate').style.display='flex'; }
+const CLOUD_PIN_LEN = 6;
+const CLOUD_PIN_WAIT = 20000;   // ms — รอ Pi ตอบ (ปกติ 1–3 วิ)
+let cloudPinBusy = false;
+
+async function isCloudOwner(user){
+  if(!user || user.isAnonymous) return false;
+  try { return (await user.getIdTokenResult()).claims.mon === true; } catch(e){ return false; }
+}
+function requireCloudUser(){
+  const u = auth && auth.currentUser;
+  if(!u || u.isAnonymous) throw new Error('ยังไม่ได้เข้าสู่ระบบ — ใส่ PIN ก่อน');
+  return u;
+}
+
+function showCloudLogin(){
+  const g = document.getElementById('cloudGate');
+  g.style.display = 'flex';
+  const inp = document.getElementById('cloudPin');
+  if(!inp._wired){
+    inp.addEventListener('input', ()=>{
+      const v = inp.value.replace(/\D/g,'').slice(0, CLOUD_PIN_LEN);
+      if(v !== inp.value) inp.value = v;
+      renderCloudPin();
+      document.getElementById('cloudErr').textContent = '';
+      if(v.length === CLOUD_PIN_LEN) doCloudPin();
+    });
+    document.getElementById('cloudPinForm').addEventListener('submit', e=>{ e.preventDefault(); doCloudPin(); });
+    document.getElementById('cloudPinDots').addEventListener('click', ()=>inp.focus());
+    inp._wired = true;
+  }
+  renderCloudPin();
+  setTimeout(()=>{ try{ inp.focus(); }catch(e){} }, 60);
+}
 function hideCloudLogin(){ document.getElementById('cloudGate').style.display='none'; }
-async function doGoogleLogin(){
-  try { await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()); }
-  catch(e){ document.getElementById('cloudErr').textContent = e?.message || 'ลงชื่อเข้าใช้ไม่สำเร็จ'; }
+
+function renderCloudPin(shake){
+  const n = document.getElementById('cloudPin').value.length;
+  document.querySelectorAll('#cloudPinDots .pin-dot').forEach((d,i)=>d.classList.toggle('on', i<n));
+  document.getElementById('cloudPinBtn').disabled = cloudPinBusy || n !== CLOUD_PIN_LEN;
+  if(shake){
+    const w = document.getElementById('cloudPinDots');
+    w.classList.remove('shake'); void w.offsetWidth; w.classList.add('shake');
+  }
+}
+
+function setCloudPinBusy(on, msg){
+  cloudPinBusy = on;
+  const inp = document.getElementById('cloudPin');
+  inp.readOnly = on;
+  document.getElementById('cloudPinStatus').textContent = msg || '';
+  renderCloudPin();
+}
+
+// ส่ง PIN ให้ Pi ตรวจ — คืนผลที่ Pi เขียนไว้ใน pinResult/{uid}
+function askPiForToken(uid, pin){
+  return new Promise((resolve, reject)=>{
+    let unsub = ()=>{};
+    const timer = setTimeout(()=>{ unsub(); reject(new Error('timeout')); }, CLOUD_PIN_WAIT);
+    const fail = e=>{ clearTimeout(timer); unsub(); reject(e); };
+    unsub = db.collection('pinResult').doc(uid).onSnapshot(s=>{
+      if(s.exists){ clearTimeout(timer); unsub(); resolve(s.data()); }
+    }, fail);
+    db.collection('pinLogin').doc(uid).set({
+      pin, ts: firebase.firestore.FieldValue.serverTimestamp(),
+    }).catch(fail);
+  });
+}
+
+async function doCloudPin(){
+  const inp = document.getElementById('cloudPin');
+  const err = document.getElementById('cloudErr');
+  const pin = inp.value;
+  if(cloudPinBusy || !/^\d{6}$/.test(pin)) return;
+  err.textContent = '';
+  setCloudPinBusy(true, 'กำลังตรวจ PIN กับ Pi…');
+  let res = null;
+  try {
+    if(auth.currentUser) await auth.signOut();          // เริ่มจากบัญชี anonymous ใหม่ทุกครั้ง
+    const cred = await auth.signInAnonymously();
+    res = await askPiForToken(cred.user.uid, pin);
+    if(res && res.ok && res.token){
+      await auth.signInWithCustomToken(res.token);     // onAuthStateChanged จะเปิด dashboard ต่อเอง
+      inp.value = '';
+      setCloudPinBusy(false);
+      return;
+    }
+  } catch(e){
+    const code = e && (e.code || e.message);
+    res = { error: code==='timeout'
+      ? 'Pi ไม่ตอบ — อาจออฟไลน์อยู่ ลองใหม่ภายหลังหรือเข้าผ่าน LAN'
+      : code==='auth/operation-not-allowed' ? 'ยังไม่ได้เปิด Anonymous sign-in ในโปรเจกต์'
+      : code==='auth/network-request-failed' ? 'เชื่อมต่ออินเทอร์เน็ตไม่ได้'
+      : 'เข้าสู่ระบบไม่สำเร็จ: '+(e?.message||e) };
+  }
+  try { if(auth.currentUser && auth.currentUser.isAnonymous) await auth.signOut(); } catch(e){}
+  err.textContent = (res && res.error) || 'PIN ไม่ถูกต้อง';
+  inp.value = '';
+  setCloudPinBusy(false);
+  renderCloudPin(true);
+  try{ inp.focus(); }catch(e){}
 }
 
 // ─── start (per mode) ──────────────────────────────────────────────────────────
@@ -2805,10 +2898,16 @@ function startCloud(){
   firebase.initializeApp(firebaseConfig);
   db = firebase.firestore();
   auth = firebase.auth();
-  // บังคับ login Google ก่อนใช้งาน cloud
-  auth.onAuthStateChanged(user=>{
-    if(user){ hideCloudLogin(); startCloudData(); }
-    else { showCloudLogin(); }
+  // ทดสอบกับ emulator: เปิด http://localhost:5002/?emu=1 (มีผลเฉพาะ localhost)
+  if(/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && new URLSearchParams(location.search).has('emu')){
+    auth.useEmulator('http://127.0.0.1:9099');
+    db.useEmulator('127.0.0.1', 8080);
+  }
+  // บังคับล็อกอินด้วย PIN ก่อนใช้งาน cloud — ผ่านเฉพาะ token ที่ Pi ออกให้ (claim mon)
+  auth.onAuthStateChanged(async user=>{
+    if(await isCloudOwner(user)){ hideCloudLogin(); startCloudData(); return; }
+    if(user && !user.isAnonymous){ try{ await auth.signOut(); }catch(e){} return; }   // session Google เดิม
+    showCloudLogin();
   });
 }
 

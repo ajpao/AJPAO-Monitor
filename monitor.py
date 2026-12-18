@@ -64,6 +64,7 @@ CHAT_ID            = os.getenv("CHAT_ID")
 ALLOWED            = set((os.getenv("ALLOWED_IDS") or (CHAT_ID or "")).split(","))
 
 WEB_PASSWORD       = (os.getenv("WEB_PASSWORD") or "").strip()   # ถ้าว่าง = ไม่บังคับ login (LAN เปิด)
+CLOUD_PIN_HASH     = (os.getenv("CLOUD_PIN_HASH") or "").strip() # PIN 6 หลักของ cloud dashboard (hash จาก cloud_pin.py hash)
 MANAGED_SERVICES   = [s.strip() for s in (os.getenv("MANAGED_SERVICES")
                        or "AdGuardHome,plexmediaserver,transmission-daemon,ssh").split(",") if s.strip()]
 EXEC_TIMEOUT       = int(os.getenv("EXEC_TIMEOUT", "30"))         # web terminal: timeout ต่อคำสั่ง (วินาที)
@@ -2627,6 +2628,29 @@ def reboot_poll_loop():
         time.sleep(REBOOT_POLL_SEC)
 
 
+# ─── ล็อกอิน cloud ด้วย PIN 6 หลัก (Pi ตรวจ แล้วออก custom token) — ดู cloud_pin.py ───
+
+def start_cloud_pin():
+    if not db_fs:
+        return
+    try:
+        from firebase_admin import auth as fb_auth
+        from cloud_pin import CloudPinService
+    except Exception as e:
+        print(f"[cloud-pin] โหลดไม่ได้: {e}")
+        return
+
+    def on_event(kind, msg):
+        log_event("login", "auth", None, "ok" if kind == "ok" else "danger", msg)
+        if kind in ("ok", "lock"):        # แจ้ง Telegram เฉพาะล็อกอินสำเร็จ/ถูกล็อก (ผิดทีละครั้งไม่ส่ง)
+            broadcast(("🔓 " if kind == "ok" else "🚫 ") + msg)
+
+    if not CLOUD_PIN_HASH:
+        print("[cloud-pin] ยังไม่ได้ตั้ง CLOUD_PIN_HASH — หน้า cloud จะตอบว่ายังไม่ได้ตั้ง PIN")
+    CloudPinService(db_fs, fb_auth, CLOUD_PIN_HASH, on_event=on_event).start()
+    print("[cloud-pin] เฝ้าคำขอล็อกอิน cloud ด้วย PIN แล้ว")
+
+
 # ─── main ───────────────────────────────────────────────────────────────────────
 
 # ─── กล่องดำ: ไฟ / ดิสก์ / SMART ─────────────────────────────────────────────────
@@ -3199,6 +3223,7 @@ def main():
     threading.Thread(target=collector_loop, daemon=True).start()
     threading.Thread(target=bot_loop, daemon=True).start()
     threading.Thread(target=reboot_poll_loop, daemon=True).start()
+    start_cloud_pin()
     threading.Thread(target=heartbeat_loop, daemon=True).start()
     print(f"🌐 LAN dashboard: http://0.0.0.0:{PORT}")
     # HTTPS ขนาน — เปิดเฉพาะเมื่อมี cert/key (สำหรับเข้าจากนอกบ้านผ่าน port-forward, รหัสผ่านไม่วิ่ง cleartext)
