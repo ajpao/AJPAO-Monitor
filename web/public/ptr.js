@@ -9,21 +9,22 @@
 - ไม่เริ่มถ้ามีช่องกรอกโฟกัสอยู่ (คีย์บอร์ดเปิด) หรือหน้าถูกล็อกเลื่อน (body overflow hidden = มี modal)
 - ปัดแนวนอน (เช่นปัดเปลี่ยนวัน / ปัดลบ) ไม่นับเป็นการดึง
 - ตัวบอกสถานะเป็นเม็ดยาเล็กลอยลงมาจากด้านบน ไม่ขยับเนื้อหาหน้า (ไม่ชน header/nav แบบ fixed)
+- ผล (อัปเดตแล้ว / ไม่สำเร็จ) ส่งให้ toast ของแอปได้ผ่าน opts.notify — 18 ธ.ค. 2026
 */
 const PTR_STYLE = `
 .ptr-pill{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + var(--ptr-top));z-index:2147483000;
-  display:flex;align-items:center;gap:8px;height:36px;padding:0 14px 0 8px;border-radius:999px;
+  display:flex;align-items:center;gap:6px;height:28px;padding:0 10px 0 4px;border-radius:999px;
   background:var(--ptr-bg);color:var(--ptr-text);box-shadow:var(--ptr-shadow);border:1px solid var(--ptr-border);
-  font:600 13px/1 var(--ptr-font);white-space:nowrap;pointer-events:none;opacity:0;
+  font-family:var(--ptr-font);font-size:12px;font-weight:500;line-height:1;letter-spacing:0;white-space:nowrap;pointer-events:none;opacity:0;
   transform:translate(-50%,-70px);will-change:transform,opacity}
 .ptr-pill.ptr-anim{transition:transform .28s cubic-bezier(.2,.8,.2,1),opacity .2s}
-.ptr-ico{position:relative;width:22px;height:22px;flex:none;display:grid;place-items:center;border-radius:999px;
+.ptr-ico{position:relative;width:20px;height:20px;flex:none;display:grid;place-items:center;border-radius:999px;
   background:var(--ptr-soft);color:var(--ptr-accent)}
-.ptr-ico svg{width:14px;height:14px;transition:transform .18s}
+.ptr-ico svg{width:12px;height:12px;transition:transform .18s}
 .ptr-pill.ptr-armed .ptr-ico{background:var(--ptr-accent);color:var(--ptr-on-accent)}
 .ptr-pill.ptr-armed .ptr-ico svg{transform:rotate(180deg)}
 .ptr-pill.ptr-busy .ptr-ico svg{display:none}
-.ptr-pill.ptr-busy .ptr-ico::after{content:"";width:12px;height:12px;border-radius:999px;
+.ptr-pill.ptr-busy .ptr-ico::after{content:"";width:10px;height:10px;border-radius:999px;
   border:2px solid var(--ptr-accent);border-right-color:transparent;animation:ptr-spin .7s linear infinite}
 .ptr-pill.ptr-ok .ptr-ico,.ptr-pill.ptr-warn .ptr-ico{background:var(--ptr-accent);color:var(--ptr-on-accent)}
 .ptr-pill.ptr-warn .ptr-ico{background:var(--ptr-warn)}
@@ -62,6 +63,7 @@ function initPullToRefresh(opts = {}) {
   const o = {
     onRefresh: reloadSafely, // async () => string|void — ข้อความที่คืนมาจะโชว์ตอนเสร็จ
     canStart: () => true, // เงื่อนไขเพิ่มเติมตอนเริ่มแตะ (เช่น แท็บ terminal ไม่ให้ดึง)
+    notify: null, // (ข้อความ, 'ok'|'warn'|'fail') => void — ส่งผลไปโชว์ที่ toast ของแอปเอง (ด้านล่างจอ) แทนเม็ดยาด้านบน
     threshold: 70,
     max: 120,
     mobileQuery: '(max-width: 820px)',
@@ -139,7 +141,7 @@ function initPullToRefresh(opts = {}) {
 
   const show = (dist, anim) => {
     pill.classList.toggle('ptr-anim', !!anim)
-    const y = Math.round(dist - 46)
+    const y = Math.round(dist - 40)
     pill.style.transform = `translate(-50%,${y}px)`
     pill.style.opacity = String(Math.min(1, Math.max(0, dist / (o.threshold * 0.7))))
   }
@@ -161,6 +163,16 @@ function initPullToRefresh(opts = {}) {
     return new Promise((r) => (hideTimer = setTimeout(() => { hide(); r() }, ms)))
   }
 
+  // ผลลัพธ์: มี notify = เก็บเม็ดยาขึ้นไปแล้วแจ้งที่ toast ของแอป (ด้านล่างจอ) · ไม่มี = โชว์ในเม็ดยาแป๊บหนึ่ง
+  const done = (cls, kind, label, ms) => {
+    if (o.notify) {
+      hide()
+      try { o.notify(label, kind) } catch (e) { console.warn('pull to refresh notify:', e) }
+      return ptrSleep(300)
+    }
+    return flash(cls, kind === 'ok' ? 'ok' : 'warn', label, ms)
+  }
+
   const run = async () => {
     busy = true
     setState('ptr-busy', null, L.busy)
@@ -173,11 +185,11 @@ function initPullToRefresh(opts = {}) {
       ])
       const wait = 550 - (Date.now() - t0)
       if (wait > 0) await ptrSleep(wait)
-      if (res && typeof res === 'object' && res.warn) await flash('ptr-warn', 'warn', res.warn, 2600)
-      else await flash('ptr-ok', 'ok', typeof res === 'string' ? res : L.done, 1100)
+      if (res && typeof res === 'object' && res.warn) await done('ptr-warn', 'warn', res.warn, 2600)
+      else await done('ptr-ok', 'ok', typeof res === 'string' ? res : L.done, 1100)
     } catch (e) {
       console.warn('pull to refresh:', e)
-      await flash('ptr-warn', 'warn', L.fail, 2200)
+      await done('ptr-warn', 'fail', L.fail, 2200)
     } finally {
       busy = false
     }

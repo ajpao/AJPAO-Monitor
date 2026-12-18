@@ -918,6 +918,7 @@ h2.cc-title{margin:0;font-weight:inherit;line-height:inherit}   /* หัวก�
 .toast.info{border-left-color:var(--info)} .toast.info svg{color:var(--info)}
 .toast svg{width:1.1em;height:1.1em;flex-shrink:0}
 .toast.out{animation:toastOut .25s ease forwards}
+.toast.toast-sm{font-size:12px;gap:6px;padding:7px 12px;border-radius:8px}   /* ผลดึงลงเพื่อรีเฟรช — ขนาดเท่าป้ายด้านบน */
 @keyframes toastIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
 @keyframes toastOut{to{opacity:0;transform:translateY(10px)}}
 
@@ -2276,7 +2277,7 @@ h2.cc-title{margin:0;font-weight:inherit;line-height:inherit}   /* หัวก�
 </div>
 </div>
 
-<script src="ptr.js?v=20261217a"></script>
+<script src="ptr.js?v=20261218a"></script>
 <script src="app.js?v=20261218b"></script>
 <script>if (window.lucide) lucide.createIcons();</script>
 <script>
@@ -2285,8 +2286,12 @@ h2.cc-title{margin:0;font-weight:inherit;line-height:inherit}   /* หัวก�
  * แผง Terminal ไม่ให้ดึง (เลื่อนดู output) · สีตามธีมที่เลือกในตั้งค่า */
 if (window.initPullToRefresh) initPullToRefresh({
   theme: { accent:'var(--accent)', onAccent:'var(--bg)', soft:'color-mix(in srgb,var(--accent) 18%,transparent)',
-           bg:'var(--panel)', text:'var(--text)', border:'var(--border)', shadow:'0 8px 24px rgba(0,0,0,.35)' },
+           bg:'var(--bg)', text:'var(--text)', border:'var(--border)', shadow:'0 8px 24px rgba(0,0,0,.35)' },
   canStart: () => !!MODE && currentPanel !== 'terminal',
+  notify: (msg, kind) => {   // ผลแจ้งที่ toast ด้านล่างจอ (ขนาดเล็กเท่าป้ายด้านบน)
+    toast(msg, kind === 'ok' ? 'ok' : kind === 'warn' ? 'info' : 'error');
+    document.getElementById('toastWrap')?.lastElementChild?.classList.add('toast-sm');
+  },
   onRefresh: async () => {
     if (await ptrCheckNewScript('app.js').catch(() => false)) return ptrReloadSafely();
     const jobs = [loadCompare(), loadDash24(), loadAlertCfg()];
